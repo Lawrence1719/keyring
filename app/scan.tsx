@@ -5,11 +5,14 @@ import {
 } from "expo-camera";
 import * as Linking from "expo-linking";
 import { router, useFocusEffect } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -24,7 +27,8 @@ type PendingAccount = Omit<Account, "id" | "createdAt">;
 
 export default function ScanScreen() {
   const colors = useColors();
-  const [permission, requestPermission] = useCameraPermissions();
+  const headerHeight = useHeaderHeight();
+  const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [cameraAvailable, setCameraAvailable] = useState<boolean | null>(
     Platform.OS === "web" ? null : true,
   );
@@ -49,6 +53,13 @@ export default function ScanScreen() {
       return () => setFocused(false);
     }, []),
   );
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") getPermission();
+    });
+    return () => subscription.remove();
+  }, [getPermission]);
 
   function handleScan(result: BarcodeScanningResult) {
     if (handledRef.current) return;
@@ -108,7 +119,7 @@ export default function ScanScreen() {
         <Pressable
           accessibilityRole="button"
           style={[styles.button, { backgroundColor: colors.accent }]}
-          onPress={() => router.replace("/add")}
+          onPress={() => router.navigate({ pathname: "/add", params: { manual: "1" } })}
         >
           <Text style={styles.buttonText}>Enter key manually</Text>
         </Pressable>
@@ -140,7 +151,10 @@ export default function ScanScreen() {
             <Text style={styles.buttonText}>Open Settings</Text>
           </Pressable>
         )}
-        <Pressable accessibilityRole="button" onPress={() => router.replace("/add")}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.navigate({ pathname: "/add", params: { manual: "1" } })}
+        >
           <Text style={[styles.link, { color: colors.accent }]}>
             Enter key manually instead
           </Text>
@@ -151,7 +165,12 @@ export default function ScanScreen() {
 
   if (pending) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScrollView
+        style={[styles.screen, { backgroundColor: colors.background }]}
+        contentContainerStyle={styles.confirmContent}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={[styles.confirmCard, { backgroundColor: colors.card }]}>
           <Text style={[styles.confirmTitle, { color: colors.text }]}>
             Add this account?
@@ -184,7 +203,7 @@ export default function ScanScreen() {
             <Text style={[styles.link, { color: colors.accent }]}>Scan again</Text>
           </Pressable>
         </View>
-      </View>
+      </ScrollView>
     );
   }
 
@@ -200,7 +219,15 @@ export default function ScanScreen() {
         />
       ) : null}
       {scanError ? (
-        <View style={[styles.errorBanner, { backgroundColor: colors.card }]}>
+        <View
+          style={[
+            styles.errorBanner,
+            {
+              backgroundColor: colors.card,
+              top: Platform.OS === "ios" ? headerHeight + 16 : 16,
+            },
+          ]}
+        >
           <Text style={[styles.error, { color: colors.danger }]}>{scanError}</Text>
         </View>
       ) : null}
@@ -224,7 +251,8 @@ const styles = StyleSheet.create({
   },
   buttonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
   link: { fontSize: 15, paddingVertical: 12 },
-  confirmCard: { margin: 16, borderRadius: 12, padding: 16, gap: 8 },
+  confirmContent: { padding: 16 },
+  confirmCard: { borderRadius: 12, padding: 16, gap: 8 },
   confirmTitle: { fontSize: 17, fontWeight: "700" },
   issuer: { fontSize: 20, fontWeight: "700" },
   label: { fontSize: 15 },
@@ -232,7 +260,6 @@ const styles = StyleSheet.create({
   error: { fontSize: 14 },
   errorBanner: {
     position: "absolute",
-    top: 16,
     left: 16,
     right: 16,
     borderRadius: 12,

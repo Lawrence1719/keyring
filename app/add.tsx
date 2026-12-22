@@ -1,7 +1,9 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +12,7 @@ import {
   View,
   type ScrollViewInstance,
   type TextInstance,
+  type ViewInstance,
 } from "react-native";
 
 import { useColors } from "@/components/use-colors";
@@ -24,9 +27,14 @@ type Errors = { label?: string; secret?: string; period?: string; form?: string 
 
 export default function AddScreen() {
   const colors = useColors();
+  const headerHeight = useHeaderHeight();
+  const params = useLocalSearchParams<{ manual?: string }>();
   const scrollRef = useRef<ScrollViewInstance>(null);
-  const errorAnchors = useRef<Partial<Record<keyof Errors, TextInstance | null>>>({});
+  const errorAnchors = useRef<
+    Partial<Record<keyof Errors, ViewInstance | TextInstance | null>>
+  >({});
   const [showManual, setShowManual] = useState(false);
+  const manualOpen = showManual || params.manual === "1";
   const [issuer, setIssuer] = useState("");
   const [label, setLabel] = useState("");
   const [secret, setSecret] = useState("");
@@ -77,6 +85,8 @@ export default function AddScreen() {
   function scrollToFirstError(next: Errors) {
     const key = (["label", "secret", "period", "form"] as const).find((k) => next[k]);
     if (!key) return;
+    const inset = Platform.OS === "ios" ? headerHeight + 16 : 16;
+    const minOffset = Platform.OS === "ios" ? -headerHeight : 0;
     requestAnimationFrame(() => {
       const scroll = scrollRef.current;
       const anchor = errorAnchors.current[key];
@@ -84,7 +94,7 @@ export default function AddScreen() {
       if (!scroll || !anchor || !inner) return;
       anchor.measureLayout(
         inner,
-        (_x, y) => scroll.scrollTo({ y: Math.max(0, y - 16), animated: true }),
+        (_x, y) => scroll.scrollTo({ y: Math.max(minOffset, y - inset), animated: true }),
         () => scroll.scrollToEnd({ animated: true }),
       );
     });
@@ -132,7 +142,7 @@ export default function AddScreen() {
           </Text>
         </Pressable>
 
-        {showManual ? (
+        {manualOpen ? (
           <View style={[styles.form, { backgroundColor: colors.card }]}>
             <Text style={[styles.fieldLabel, { color: colors.muted }]}>Issuer</Text>
             <TextInput
@@ -143,47 +153,47 @@ export default function AddScreen() {
               placeholderTextColor={colors.muted}
             />
 
-            <Text style={[styles.fieldLabel, { color: colors.muted }]}>Label</Text>
-            <TextInput
-              style={inputStyle}
-              value={label}
-              onChangeText={setLabel}
-              placeholder="e.g. name@example.com"
-              placeholderTextColor={colors.muted}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            {errors.label ? (
-              <Text
-                ref={(node) => {
-                  errorAnchors.current.label = node;
-                }}
-                style={[styles.error, { color: colors.danger }]}
-              >
-                {errors.label}
-              </Text>
-            ) : null}
+            <View
+              ref={(node) => {
+                errorAnchors.current.label = node;
+              }}
+              style={styles.fieldGroup}
+            >
+              <Text style={[styles.fieldLabel, { color: colors.muted }]}>Label</Text>
+              <TextInput
+                style={inputStyle}
+                value={label}
+                onChangeText={setLabel}
+                placeholder="e.g. name@example.com"
+                placeholderTextColor={colors.muted}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              {errors.label ? (
+                <Text style={[styles.error, { color: colors.danger }]}>{errors.label}</Text>
+              ) : null}
+            </View>
 
-            <Text style={[styles.fieldLabel, { color: colors.muted }]}>Secret</Text>
-            <TextInput
-              style={inputStyle}
-              value={secret}
-              onChangeText={setSecret}
-              placeholder="Base32 key"
-              placeholderTextColor={colors.muted}
-              autoCapitalize="characters"
-              autoCorrect={false}
-            />
-            {errors.secret ? (
-              <Text
-                ref={(node) => {
-                  errorAnchors.current.secret = node;
-                }}
-                style={[styles.error, { color: colors.danger }]}
-              >
-                {errors.secret}
-              </Text>
-            ) : null}
+            <View
+              ref={(node) => {
+                errorAnchors.current.secret = node;
+              }}
+              style={styles.fieldGroup}
+            >
+              <Text style={[styles.fieldLabel, { color: colors.muted }]}>Secret</Text>
+              <TextInput
+                style={inputStyle}
+                value={secret}
+                onChangeText={setSecret}
+                placeholder="Base32 key"
+                placeholderTextColor={colors.muted}
+                autoCapitalize="characters"
+                autoCorrect={false}
+              />
+              {errors.secret ? (
+                <Text style={[styles.error, { color: colors.danger }]}>{errors.secret}</Text>
+              ) : null}
+            </View>
 
             <Pressable onPress={() => setAdvanced(!advanced)}>
               <Text style={[styles.advancedToggle, { color: colors.accent }]}>
@@ -247,27 +257,29 @@ export default function AddScreen() {
                   ))}
                 </View>
 
-                <Text style={[styles.fieldLabel, { color: colors.muted }]}>
-                  Period (seconds)
-                </Text>
-                <TextInput
-                  style={inputStyle}
-                  value={period}
-                  onChangeText={setPeriod}
-                  keyboardType="number-pad"
-                  placeholder="30"
-                  placeholderTextColor={colors.muted}
-                />
-                {errors.period ? (
-                  <Text
-                    ref={(node) => {
-                      errorAnchors.current.period = node;
-                    }}
-                    style={[styles.error, { color: colors.danger }]}
-                  >
-                    {errors.period}
+                <View
+                  ref={(node) => {
+                    errorAnchors.current.period = node;
+                  }}
+                  style={styles.fieldGroup}
+                >
+                  <Text style={[styles.fieldLabel, { color: colors.muted }]}>
+                    Period (seconds)
                   </Text>
-                ) : null}
+                  <TextInput
+                    style={inputStyle}
+                    value={period}
+                    onChangeText={setPeriod}
+                    keyboardType="number-pad"
+                    placeholder="30"
+                    placeholderTextColor={colors.muted}
+                  />
+                  {errors.period ? (
+                    <Text style={[styles.error, { color: colors.danger }]}>
+                      {errors.period}
+                    </Text>
+                  ) : null}
+                </View>
               </View>
             ) : null}
 
@@ -305,6 +317,7 @@ const styles = StyleSheet.create({
   choiceTitle: { fontSize: 17, fontWeight: "600" },
   choiceHint: { fontSize: 14 },
   form: { borderRadius: 12, padding: 16, gap: 6 },
+  fieldGroup: { gap: 6 },
   fieldLabel: { fontSize: 13, marginTop: 8 },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
