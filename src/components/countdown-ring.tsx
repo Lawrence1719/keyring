@@ -22,14 +22,21 @@ export function CountdownRing({
   const theta = (1 - fraction) * 360;
   const rightRotation = Math.min(theta, 180);
   const leftRotation = Math.max(0, theta - 180);
-  const ring = {
+  // A uniform full-circle border is rotation-invariant, so each spinner must
+  // be a half-ring stroke inside a full-size wrapper centered on the root.
+  const spinner = {
     width: SIZE,
     height: SIZE,
-    borderRadius: SIZE / 2,
-    borderWidth: THICK,
-    borderColor: progress,
     position: "absolute" as const,
     top: 0,
+  };
+  const half = {
+    position: "absolute" as const,
+    top: 0,
+    width: SIZE / 2,
+    height: SIZE,
+    borderWidth: THICK,
+    borderColor: progress,
   };
   return (
     <View
@@ -39,10 +46,41 @@ export function CountdownRing({
     >
       <View style={[styles.track, { borderColor: track }]} />
       <View style={styles.rightClip}>
-        <View style={[ring, { left: -SIZE / 2, transform: [{ rotate: `${rightRotation}deg` }] }]} />
+        <View
+          style={[
+            spinner,
+            { left: -SIZE / 2, transform: [{ rotate: `${rightRotation}deg` }] },
+          ]}
+        >
+          <View
+            style={[
+              half,
+              {
+                left: SIZE / 2,
+                borderLeftWidth: 0,
+                borderTopRightRadius: SIZE / 2,
+                borderBottomRightRadius: SIZE / 2,
+              },
+            ]}
+          />
+        </View>
       </View>
       <View style={styles.leftClip}>
-        <View style={[ring, { left: 0, transform: [{ rotate: `${leftRotation}deg` }] }]} />
+        <View
+          style={[spinner, { left: 0, transform: [{ rotate: `${leftRotation}deg` }] }]}
+        >
+          <View
+            style={[
+              half,
+              {
+                left: 0,
+                borderRightWidth: 0,
+                borderTopLeftRadius: SIZE / 2,
+                borderBottomLeftRadius: SIZE / 2,
+              },
+            ]}
+          />
+        </View>
       </View>
       <View style={[styles.hole, { backgroundColor: hole }]} />
     </View>
