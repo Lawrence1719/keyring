@@ -113,6 +113,7 @@ export const AccountList = forwardRef<
   const viewH = useSharedValue(0);
   const contentH = useSharedValue(0);
   const edgeVelocity = useSharedValue(0);
+  const autoScrollOn = useSharedValue(false);
 
   const motion = (ms: number) => {
     "worklet";
@@ -160,6 +161,17 @@ export const AccountList = forwardRef<
     applyDistance(dragIndex.get());
   }, false);
 
+  function toggleAutoScroll(active: boolean) {
+    autoScroll.setActive(active);
+  }
+
+  function setAutoScroll(active: boolean) {
+    "worklet";
+    if (autoScrollOn.get() === active) return;
+    autoScrollOn.set(active);
+    scheduleOnRN(toggleAutoScroll, active);
+  }
+
   function claim(index: number): boolean {
     "worklet";
     if (dragIndex.get() !== -1) return false;
@@ -179,7 +191,7 @@ export const AccountList = forwardRef<
     applyDistance(index);
     const speed = edgeSpeed(absoluteY);
     edgeVelocity.set(speed);
-    autoScroll.setActive(speed !== 0);
+    setAutoScroll(speed !== 0);
   }
 
   function releaseTo(from: number, dist: number, commit: boolean, id: string, to: number) {
@@ -204,7 +216,7 @@ export const AccountList = forwardRef<
   function finish(index: number, id: string, canceled: boolean) {
     "worklet";
     if (dragIndex.get() !== index) return;
-    autoScroll.setActive(false);
+    setAutoScroll(false);
     edgeVelocity.set(0);
     const comp = scrollY.get() - scrollAtStart.get();
     if (canceled || maxAbs.get() < DRAG_THRESHOLD) {
@@ -240,27 +252,20 @@ export const AccountList = forwardRef<
 
   useImperativeHandle(
     ref,
-    () => ({
-      resetDrag() {
+    () => {
+      const stopDrag = () => {
         autoScroll.setActive(false);
+        autoScrollOn.set(false);
         edgeVelocity.set(0);
         dragIndex.set(-1);
         targetIndex.set(-1);
         translation.set(0);
         maxAbs.set(0);
         lift.set(0);
-      },
-      cancelDrag() {
-        autoScroll.setActive(false);
-        edgeVelocity.set(0);
-        dragIndex.set(-1);
-        targetIndex.set(-1);
-        translation.set(0);
-        maxAbs.set(0);
-        lift.set(0);
-      },
-    }),
-    [autoScroll, edgeVelocity, dragIndex, targetIndex, translation, maxAbs, lift],
+      };
+      return { resetDrag: stopDrag, cancelDrag: stopDrag };
+    },
+    [autoScroll, autoScrollOn, edgeVelocity, dragIndex, targetIndex, translation, maxAbs, lift],
   );
 
   function setHeight(index: number, height: number) {
