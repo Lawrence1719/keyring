@@ -180,7 +180,9 @@ function duplicateKey(a: { issuer: string; label: string; secret: string }): str
 
 // Saves one account at a time so a failure (or the lock engaging) leaves a
 // countable prefix; re-importing the same file skips what already landed.
-export async function mergeImportedAccounts(accounts: Account[]): Promise<ImportResult> {
+export async function mergeImportedAccounts(
+  accounts: Omit<Account, "id" | "createdAt">[],
+): Promise<ImportResult> {
   const existing = (await listAccounts()).accounts;
   const seen = new Set(existing.map(duplicateKey));
   let imported = 0;
