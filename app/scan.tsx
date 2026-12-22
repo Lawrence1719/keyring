@@ -119,7 +119,7 @@ export default function ScanScreen() {
         <Pressable
           accessibilityRole="button"
           style={[styles.button, { backgroundColor: colors.accent }]}
-          onPress={() => router.navigate({ pathname: "/add", params: { manual: "1" } })}
+          onPress={() => router.dismissTo({ pathname: "/add", params: { manual: "1" } })}
         >
           <Text style={styles.buttonText}>Enter key manually</Text>
         </Pressable>
@@ -153,7 +153,7 @@ export default function ScanScreen() {
         )}
         <Pressable
           accessibilityRole="button"
-          onPress={() => router.navigate({ pathname: "/add", params: { manual: "1" } })}
+          onPress={() => router.dismissTo({ pathname: "/add", params: { manual: "1" } })}
         >
           <Text style={[styles.link, { color: colors.accent }]}>
             Enter key manually instead
