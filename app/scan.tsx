@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
+import { ImportReview } from "@/components/import-review";
 import { ScreenHeader } from "@/components/screen-header";
 import { useToast } from "@/components/toast";
 import {
@@ -30,6 +31,7 @@ import {
   scanScrim,
   scanText,
 } from "@/components/use-colors";
+import { parseGoogleExport, type GoogleExport } from "@/google-import";
 import { addAccount } from "@/storage";
 import { parseOtpauthUri } from "@/totp";
 import type { Account } from "@/types";
@@ -46,6 +48,7 @@ export default function ScanScreen() {
   const [cameraFailed, setCameraFailed] = useState(false);
   const [focused, setFocused] = useState(false);
   const [pending, setPending] = useState<PendingAccount | null>(null);
+  const [exportReview, setExportReview] = useState<GoogleExport | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -76,7 +79,16 @@ export default function ScanScreen() {
     if (handledRef.current) return;
     const data = result.data;
     if (data.trim().toLowerCase().startsWith("otpauth-migration://")) {
-      setScanError("Import from Google Authenticator isn't supported yet.");
+      let parsed: GoogleExport;
+      try {
+        parsed = parseGoogleExport(data);
+      } catch (error) {
+        setScanError((error as Error).message);
+        return;
+      }
+      handledRef.current = true;
+      setScanError(null);
+      setExportReview(parsed);
       return;
     }
     let parsed: PendingAccount;
@@ -169,6 +181,26 @@ export default function ScanScreen() {
           onPress={enterManually}
         />
       </View>
+    );
+  } else if (exportReview) {
+    body = (
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={[styles.confirmContent, { paddingBottom: insets.bottom + 16 }]}
+        keyboardShouldPersistTaps="handled"
+      >
+        <ImportReview
+          accounts={exportReview.accounts}
+          unsupported={exportReview.unsupported}
+          parts={exportReview.parts}
+          addedParts={1}
+          scan
+          onCancel={() => {
+            setExportReview(null);
+            handledRef.current = false;
+          }}
+        />
+      </ScrollView>
     );
   } else if (pending) {
     body = (
