@@ -12,6 +12,7 @@ import {
   useEffect,
   useImperativeHandle,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { ScrollView, StyleSheet, type LayoutChangeEvent, type ViewInstance } from "react-native";
@@ -29,11 +30,12 @@ const EDGE_ZONE = 80;
 const EDGE_SPEED = 520;
 
 export type AccountListHandle = {
-  resetDrag: () => void;
   cancelDrag: () => void;
 };
 
 type DragState = {
+  generation: number;
+  dragGeneration: SharedValue<number>;
   dragIndex: SharedValue<number>;
   targetIndex: SharedValue<number>;
   translation: SharedValue<number>;
@@ -67,7 +69,7 @@ export const AccountList = forwardRef<
     onCopy: (account: Account) => void;
     onOpenMenu: (account: Account, index: number) => void;
     onOpenMenuIndex: (index: number) => void;
-    onCommit: (id: string, from: number, to: number) => void;
+    onCommit: (id: string, to: number) => void;
     onMove: (id: string, direction: -1 | 1) => void;
     onEdit: (account: Account) => void;
     registerTag: (id: string, node: ViewInstance | null) => void;
@@ -101,6 +103,13 @@ export const AccountList = forwardRef<
     heightsRef.current.length = accounts.length;
   }, [accounts.length]);
 
+  // Shared values and React layout reach the screen separately, so clearing the
+  // offsets next to an order change can flash a wrong frame. Instead, a drop
+  // mounts new row bodies in the same React commit as the new order, and they
+  // ignore offsets that belong to a drag from another generation. The gestures
+  // stay mounted.
+  const [generation, setGeneration] = useState(0);
+  const dragGeneration = useSharedValue(0);
   const dragIndex = useSharedValue(-1);
   const targetIndex = useSharedValue(-1);
   const translation = useSharedValue(0);
@@ -174,7 +183,8 @@ export const AccountList = forwardRef<
 
   function claim(index: number): boolean {
     "worklet";
-    if (dragIndex.get() !== -1) return false;
+    if (dragIndex.get() !== -1 && dragGeneration.get() === generation) return false;
+    dragGeneration.set(generation);
     dragIndex.set(index);
     targetIndex.set(index);
     translation.set(0);
@@ -194,16 +204,21 @@ export const AccountList = forwardRef<
     setAutoScroll(speed !== 0);
   }
 
+  function commitDrop(id: string, to: number) {
+    setGeneration((current) => current + 1);
+    onCommit(id, to);
+  }
+
   function releaseTo(from: number, dist: number, commit: boolean, id: string, to: number) {
     "worklet";
     lift.set(withTiming(0, { duration: motion(180) }));
     translation.set(
       withTiming(dist, { duration: motion(180) }, (finished) => {
         if (!finished) return;
-        if (commit) {
-          // The JS side resets the drag values in the same tick as the new
-          // order renders, so the card never flashes back to its old slot.
-          scheduleOnRN(onCommit, id, from, to);
+        if (commit && to !== from) {
+          // Leave the offsets in place: they hold the old rows still until the
+          // new rows replace them.
+          scheduleOnRN(commitDrop, id, to);
         } else {
           dragIndex.set(-1);
           targetIndex.set(-1);
@@ -231,6 +246,8 @@ export const AccountList = forwardRef<
   }
 
   const drag: DragState = {
+    generation,
+    dragGeneration,
     dragIndex,
     targetIndex,
     translation,
@@ -263,7 +280,7 @@ export const AccountList = forwardRef<
         maxAbs.set(0);
         lift.set(0);
       };
-      return { resetDrag: stopDrag, cancelDrag: stopDrag };
+      return { cancelDrag: stopDrag };
     },
     [autoScroll, autoScrollOn, edgeVelocity, dragIndex, targetIndex, translation, maxAbs, lift],
   );
@@ -323,24 +340,7 @@ export const AccountList = forwardRef<
   );
 });
 
-function DraggableRow({
-  account,
-  index,
-  now,
-  colors,
-  drag,
-  dragEnabled,
-  selected,
-  searching,
-  canMoveUp,
-  canMoveDown,
-  onCopy,
-  onHoldRelease,
-  onMove,
-  onEdit,
-  registerTag,
-  onHeight,
-}: {
+type RowProps = {
   account: Account;
   index: number;
   now: number;
@@ -357,18 +357,11 @@ function DraggableRow({
   onEdit: (account: Account) => void;
   registerTag: (id: string, node: ViewInstance | null) => void;
   onHeight: (index: number, height: number) => void;
-}) {
+};
+
+function DraggableRow(props: RowProps) {
+  const { account, index, drag, dragEnabled } = props;
   const claimed = useSharedValue(false);
-  const {
-    dragIndex,
-    targetIndex,
-    translation,
-    lift,
-    heights,
-    scrollY,
-    scrollAtStart,
-    reduceMotion,
-  } = drag;
 
   const pan = usePanGesture({
     enabled: dragEnabled,
@@ -388,8 +381,46 @@ function DraggableRow({
     },
   });
 
+  return (
+    <GestureDetector gesture={pan}>
+      <RowBody key={drag.generation} {...props} />
+    </GestureDetector>
+  );
+}
+
+function RowBody({
+  account,
+  index,
+  now,
+  colors,
+  drag,
+  dragEnabled,
+  selected,
+  searching,
+  canMoveUp,
+  canMoveDown,
+  onCopy,
+  onHoldRelease,
+  onMove,
+  onEdit,
+  registerTag,
+  onHeight,
+}: RowProps) {
+  const {
+    generation,
+    dragGeneration,
+    dragIndex,
+    targetIndex,
+    translation,
+    lift,
+    heights,
+    scrollY,
+    scrollAtStart,
+    reduceMotion,
+  } = drag;
+
   const rowStyle = useAnimatedStyle(() => {
-    const from = dragIndex.get();
+    const from = dragGeneration.get() === generation ? dragIndex.get() : -1;
     if (from === index) {
       const list = heights.get();
       const limits = dragLimits(list, DRAG_GAP, index);
@@ -425,38 +456,37 @@ function DraggableRow({
   });
 
   const outlineStyle = useAnimatedStyle(() => ({
-    opacity: dragIndex.get() === index ? lift.get() : 0,
+    opacity:
+      dragGeneration.get() === generation && dragIndex.get() === index ? lift.get() : 0,
   }));
 
   return (
-    <GestureDetector gesture={pan}>
+    <Animated.View
+      style={[styles.row, { shadowColor: colors.shadow }, rowStyle]}
+      onLayout={(event) => {
+        onHeight(index, event.nativeEvent.layout.height);
+      }}
+    >
+      <AccountTag
+        account={account}
+        now={now}
+        colors={colors}
+        selected={selected}
+        dragEnabled={dragEnabled}
+        canMoveUp={canMoveUp}
+        canMoveDown={canMoveDown}
+        searching={searching}
+        onCopy={onCopy}
+        onHoldRelease={onHoldRelease}
+        onMove={onMove}
+        onEdit={onEdit}
+        registerTag={registerTag}
+      />
       <Animated.View
-        style={[styles.row, { shadowColor: colors.shadow }, rowStyle]}
-        onLayout={(event) => {
-          onHeight(index, event.nativeEvent.layout.height);
-        }}
-      >
-        <AccountTag
-          account={account}
-          now={now}
-          colors={colors}
-          selected={selected}
-          dragEnabled={dragEnabled}
-          canMoveUp={canMoveUp}
-          canMoveDown={canMoveDown}
-          searching={searching}
-          onCopy={onCopy}
-          onHoldRelease={onHoldRelease}
-          onMove={onMove}
-          onEdit={onEdit}
-          registerTag={registerTag}
-        />
-        <Animated.View
-          pointerEvents="none"
-          style={[styles.outline, { borderColor: colors.accent }, outlineStyle]}
-        />
-      </Animated.View>
-    </GestureDetector>
+        pointerEvents="none"
+        style={[styles.outline, { borderColor: colors.accent }, outlineStyle]}
+      />
+    </Animated.View>
   );
 }
 

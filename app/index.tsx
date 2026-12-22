@@ -195,13 +195,6 @@ export default function AccountListScreen() {
     applyOrder(id, index + direction);
   }
 
-  function commitDrag(id: string, from: number, to: number) {
-    // Reset the drag values in the same tick as the new order renders so the
-    // released card never flashes back to its old slot.
-    listRef.current?.resetDrag();
-    if (to !== from) applyOrder(id, to);
-  }
-
   const trimmedQuery = query.trim().toLowerCase();
   const searching = trimmedQuery.length > 0;
   const visible = searching
@@ -321,7 +314,7 @@ export default function AccountListScreen() {
             onCopy={(account) => void copyCode(account, Date.now())}
             onOpenMenu={openMenu}
             onOpenMenuIndex={openMenuIndex}
-            onCommit={commitDrag}
+            onCommit={applyOrder}
             onMove={moveAccount}
             onEdit={(account) => router.push(`/account/${account.id}`)}
             registerTag={(id, node) => {
