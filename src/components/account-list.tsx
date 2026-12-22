@@ -1,0 +1,474 @@
+import {
+  GestureDetector,
+  ScrollView,
+  usePanGesture,
+} from "react-native-gesture-handler";
+import Animated, {
+  scrollTo,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useFrameCallback,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
+import {
+  forwardRef,
+  useImperativeHandle,
+  useRef,
+  type ReactNode,
+} from "react";
+import { StyleSheet, type LayoutChangeEvent, type ViewInstance } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { scheduleOnRN } from "react-native-worklets";
+
+import { AccountTag } from "@/components/account-tag";
+import type { Colors } from "@/components/use-colors";
+import { DRAG_GAP, dragLimits, settleDistance, targetPosition } from "@/reorder";
+import type { Account } from "@/types";
+
+const HOLD_MS = 400;
+const DRAG_THRESHOLD = 8;
+const EDGE_ZONE = 80;
+const EDGE_SPEED = 520;
+
+export type AccountListHandle = {
+  resetDrag: () => void;
+  cancelDrag: () => void;
+};
+
+type DragState = {
+  dragIndex: SharedValue<number>;
+  targetIndex: SharedValue<number>;
+  translation: SharedValue<number>;
+  maxAbs: SharedValue<number>;
+  lift: SharedValue<number>;
+  heights: SharedValue<number[]>;
+  scrollY: SharedValue<number>;
+  scrollAtStart: SharedValue<number>;
+  viewTop: SharedValue<number>;
+  viewH: SharedValue<number>;
+  contentH: SharedValue<number>;
+  edgeVelocity: SharedValue<number>;
+  autoScroll: { setActive: (active: boolean) => void };
+  reduceMotion: boolean;
+  claim: (index: number) => boolean;
+  update: (index: number, translationY: number, absoluteY: number, pointers: number) => void;
+  finish: (index: number, id: string, canceled: boolean) => void;
+};
+
+export const AccountList = forwardRef<
+  AccountListHandle,
+  {
+    accounts: Account[];
+    now: number;
+    colors: Colors;
+    searching: boolean;
+    menuId: string | null;
+    header?: ReactNode;
+    footer?: ReactNode;
+    emptyNode?: ReactNode;
+    onCopy: (account: Account) => void;
+    onOpenMenu: (account: Account, index: number) => void;
+    onOpenMenuIndex: (index: number) => void;
+    onCommit: (id: string, from: number, to: number) => void;
+    onMove: (id: string, direction: -1 | 1) => void;
+    onEdit: (account: Account) => void;
+    registerTag: (id: string, node: ViewInstance | null) => void;
+  }
+>(function AccountList(
+  {
+    accounts,
+    now,
+    colors,
+    searching,
+    menuId,
+    header,
+    footer,
+    emptyNode,
+    onCopy,
+    onOpenMenu,
+    onOpenMenuIndex,
+    onCommit,
+    onMove,
+    onEdit,
+    registerTag,
+  },
+  ref,
+) {
+  const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
+  const dragEnabled = !searching && accounts.length > 1;
+  const scrollRef = useAnimatedRef<React.ComponentRef<typeof ScrollView>>();
+  const heightsRef = useRef<number[]>([]);
+  heightsRef.current.length = accounts.length;
+
+  const dragIndex = useSharedValue(-1);
+  const targetIndex = useSharedValue(-1);
+  const translation = useSharedValue(0);
+  const maxAbs = useSharedValue(0);
+  const lift = useSharedValue(0);
+  const heights = useSharedValue<number[]>([]);
+  const scrollY = useSharedValue(0);
+  const scrollAtStart = useSharedValue(0);
+  const viewTop = useSharedValue(0);
+  const viewH = useSharedValue(0);
+  const contentH = useSharedValue(0);
+  const edgeVelocity = useSharedValue(0);
+
+  const motion = (ms: number) => {
+    "worklet";
+    return reduceMotion ? 0 : ms;
+  };
+
+  function applyDistance(index: number) {
+    "worklet";
+    const list = heights.get();
+    const limits = dragLimits(list, DRAG_GAP, index);
+    const raw = translation.get() + scrollY.get() - scrollAtStart.get();
+    const dist = Math.min(Math.max(raw, limits.min), limits.max);
+    if (Math.abs(dist) > maxAbs.get()) maxAbs.set(Math.abs(dist));
+    targetIndex.set(targetPosition(list, DRAG_GAP, index, dist));
+  }
+
+  function edgeSpeed(absoluteY: number): number {
+    "worklet";
+    const top = viewTop.get();
+    const bottom = top + viewH.get();
+    if (absoluteY < top + EDGE_ZONE) {
+      return -EDGE_SPEED * Math.min(1, Math.max(0, (top + EDGE_ZONE - absoluteY) / EDGE_ZONE));
+    }
+    if (absoluteY > bottom - EDGE_ZONE) {
+      return EDGE_SPEED * Math.min(1, Math.max(0, (absoluteY - (bottom - EDGE_ZONE)) / EDGE_ZONE));
+    }
+    return 0;
+  }
+
+  const autoScroll = useFrameCallback((frame) => {
+    "worklet";
+    const speed = edgeVelocity.get();
+    if (speed === 0 || dragIndex.get() === -1) return;
+    const dt = Math.min(frame.timeSincePreviousFrame ?? 16, 32) / 1000;
+    const max = Math.max(0, contentH.get() - viewH.get());
+    const next = Math.min(Math.max(scrollY.get() + speed * dt, 0), max);
+    if (next !== scrollY.get()) {
+      scrollY.set(next);
+      scrollTo(scrollRef, 0, next, false);
+    }
+    applyDistance(dragIndex.get());
+  }, false);
+
+  function claim(index: number): boolean {
+    "worklet";
+    if (dragIndex.get() !== -1) return false;
+    dragIndex.set(index);
+    targetIndex.set(index);
+    translation.set(0);
+    maxAbs.set(0);
+    scrollAtStart.set(scrollY.get());
+    lift.set(withTiming(1, { duration: motion(150) }));
+    return true;
+  }
+
+  function update(index: number, translationY: number, absoluteY: number, pointers: number) {
+    "worklet";
+    if (dragIndex.get() !== index || pointers > 1) return;
+    translation.set(translationY);
+    applyDistance(index);
+    const speed = edgeSpeed(absoluteY);
+    edgeVelocity.set(speed);
+    autoScroll.setActive(speed !== 0);
+  }
+
+  function releaseTo(from: number, dist: number, commit: boolean, id: string, to: number) {
+    "worklet";
+    lift.set(withTiming(0, { duration: motion(180) }));
+    translation.set(
+      withTiming(dist, { duration: motion(180) }, (finished) => {
+        if (!finished) return;
+        if (commit) {
+          // The JS side resets the drag values in the same tick as the new
+          // order renders, so the card never flashes back to its old slot.
+          scheduleOnRN(onCommit, id, from, to);
+        } else {
+          dragIndex.set(-1);
+          targetIndex.set(-1);
+          translation.set(0);
+        }
+      }),
+    );
+  }
+
+  function finish(index: number, id: string, canceled: boolean) {
+    "worklet";
+    if (dragIndex.get() !== index) return;
+    autoScroll.setActive(false);
+    edgeVelocity.set(0);
+    const comp = scrollY.get() - scrollAtStart.get();
+    if (canceled || maxAbs.get() < DRAG_THRESHOLD) {
+      targetIndex.set(index);
+      releaseTo(index, -comp, false, id, index);
+      if (!canceled) scheduleOnRN(onOpenMenuIndex, index);
+      return;
+    }
+    const to = targetIndex.get();
+    const settle = settleDistance(heights.get(), DRAG_GAP, index, to) - comp;
+    releaseTo(index, settle, true, id, to);
+  }
+
+  const drag: DragState = {
+    dragIndex,
+    targetIndex,
+    translation,
+    maxAbs,
+    lift,
+    heights,
+    scrollY,
+    scrollAtStart,
+    viewTop,
+    viewH,
+    contentH,
+    edgeVelocity,
+    autoScroll,
+    reduceMotion,
+    claim,
+    update,
+    finish,
+  };
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      resetDrag() {
+        autoScroll.setActive(false);
+        edgeVelocity.set(0);
+        dragIndex.set(-1);
+        targetIndex.set(-1);
+        translation.set(0);
+        maxAbs.set(0);
+        lift.set(0);
+      },
+      cancelDrag() {
+        autoScroll.setActive(false);
+        edgeVelocity.set(0);
+        dragIndex.set(-1);
+        targetIndex.set(-1);
+        translation.set(0);
+        maxAbs.set(0);
+        lift.set(0);
+      },
+    }),
+    [autoScroll, edgeVelocity, dragIndex, targetIndex, translation, maxAbs, lift],
+  );
+
+  const scrollHandler = useAnimatedScrollHandler({
+    onScroll: (event) => {
+      scrollY.set(event.contentOffset.y);
+    },
+  });
+
+  function setHeight(index: number, height: number) {
+    heightsRef.current[index] = height;
+    heights.set([...heightsRef.current]);
+  }
+
+  function measureViewport(event: LayoutChangeEvent) {
+    viewH.set(event.nativeEvent.layout.height);
+    scrollRef.current?.measureInWindow((_x, y) => {
+      viewTop.set(y);
+    });
+  }
+
+  return (
+    <ScrollView
+      ref={scrollRef}
+      onScroll={scrollHandler}
+      scrollEventThrottle={16}
+      keyboardShouldPersistTaps="handled"
+      onLayout={measureViewport}
+      onContentSizeChange={(_w, h) => {
+        contentH.set(h);
+      }}
+      contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 16 }]}
+    >
+      {header}
+      {accounts.length === 0
+        ? emptyNode
+        : accounts.map((account, index) => (
+            <DraggableRow
+              key={account.id}
+              account={account}
+              index={index}
+              now={now}
+              colors={colors}
+              drag={drag}
+              dragEnabled={dragEnabled}
+              selected={menuId === account.id}
+              searching={searching}
+              canMoveUp={index > 0}
+              canMoveDown={index < accounts.length - 1}
+              onCopy={onCopy}
+              onHoldRelease={(held) => onOpenMenu(held, index)}
+              onMove={onMove}
+              onEdit={onEdit}
+              registerTag={registerTag}
+              onHeight={setHeight}
+            />
+          ))}
+      {footer}
+    </ScrollView>
+  );
+});
+
+function DraggableRow({
+  account,
+  index,
+  now,
+  colors,
+  drag,
+  dragEnabled,
+  selected,
+  searching,
+  canMoveUp,
+  canMoveDown,
+  onCopy,
+  onHoldRelease,
+  onMove,
+  onEdit,
+  registerTag,
+  onHeight,
+}: {
+  account: Account;
+  index: number;
+  now: number;
+  colors: Colors;
+  drag: DragState;
+  dragEnabled: boolean;
+  selected: boolean;
+  searching: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
+  onCopy: (account: Account) => void;
+  onHoldRelease: (account: Account) => void;
+  onMove: (id: string, direction: -1 | 1) => void;
+  onEdit: (account: Account) => void;
+  registerTag: (id: string, node: ViewInstance | null) => void;
+  onHeight: (index: number, height: number) => void;
+}) {
+  const claimed = useSharedValue(false);
+  const {
+    dragIndex,
+    targetIndex,
+    translation,
+    lift,
+    heights,
+    scrollY,
+    scrollAtStart,
+    reduceMotion,
+  } = drag;
+
+  const pan = usePanGesture({
+    enabled: dragEnabled,
+    activateAfterLongPress: HOLD_MS,
+    maxPointers: 1,
+    onActivate: () => {
+      claimed.set(drag.claim(index));
+    },
+    onUpdate: (event) => {
+      if (!claimed.get()) return;
+      drag.update(index, event.translationY, event.absoluteY, event.numberOfPointers);
+    },
+    onFinalize: (event) => {
+      if (!claimed.get()) return;
+      claimed.set(false);
+      drag.finish(index, account.id, event.canceled);
+    },
+  });
+
+  const rowStyle = useAnimatedStyle(() => {
+    const from = dragIndex.get();
+    if (from === index) {
+      const list = heights.get();
+      const limits = dragLimits(list, DRAG_GAP, index);
+      const raw = translation.get() + scrollY.get() - scrollAtStart.get();
+      const dist = Math.min(Math.max(raw, limits.min), limits.max);
+      const raised = lift.get();
+      return {
+        transform: [{ translateY: dist }, { scale: reduceMotion ? 1 : 1 + 0.03 * raised }],
+        zIndex: 10,
+        elevation: 8 * raised,
+        shadowOpacity: 0.28 * raised,
+        shadowRadius: 12 * raised,
+        shadowOffset: { width: 0, height: 6 * raised },
+      };
+    }
+    let shift = 0;
+    if (from !== -1) {
+      const moved = heights.get()[from] + DRAG_GAP;
+      const to = targetIndex.get();
+      if (from < index && index <= to) shift = -moved;
+      else if (to <= index && index < from) shift = moved;
+    }
+    return {
+      transform: [{ translateY: withTiming(shift, { duration: reduceMotion ? 0 : 200 }) }],
+      zIndex: 0,
+      elevation: 0,
+      shadowOpacity: 0,
+      shadowRadius: 0,
+      shadowOffset: { width: 0, height: 0 },
+    };
+  });
+
+  const outlineStyle = useAnimatedStyle(() => ({
+    opacity: dragIndex.get() === index ? lift.get() : 0,
+  }));
+
+  return (
+    <GestureDetector gesture={pan}>
+      <Animated.View
+        style={[styles.row, { shadowColor: colors.shadow }, rowStyle]}
+        onLayout={(event) => {
+          onHeight(index, event.nativeEvent.layout.height);
+        }}
+      >
+        <AccountTag
+          account={account}
+          now={now}
+          colors={colors}
+          selected={selected}
+          dragEnabled={dragEnabled}
+          canMoveUp={canMoveUp}
+          canMoveDown={canMoveDown}
+          searching={searching}
+          onCopy={onCopy}
+          onHoldRelease={onHoldRelease}
+          onMove={onMove}
+          onEdit={onEdit}
+          registerTag={registerTag}
+        />
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.outline, { borderColor: colors.accent }, outlineStyle]}
+        />
+      </Animated.View>
+    </GestureDetector>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: { paddingHorizontal: 16, gap: DRAG_GAP },
+  row: { borderRadius: 16 },
+  outline: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderWidth: 2,
+    borderRadius: 16,
+    borderTopLeftRadius: 48,
+    borderBottomLeftRadius: 48,
+  },
+});
