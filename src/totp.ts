@@ -84,19 +84,19 @@ export function parseOtpauthUri(uri: string): Omit<Account, "id" | "createdAt"> 
 
   const algorithmRaw = (params.get("algorithm") ?? "SHA1").toUpperCase();
   if (algorithmRaw !== "SHA1" && algorithmRaw !== "SHA256" && algorithmRaw !== "SHA512") {
-    throw new Error(`Unsupported algorithm "${algorithmRaw}".`);
+    throw new Error("Unsupported algorithm — use SHA1, SHA256 or SHA512.");
   }
   const algorithm = algorithmRaw as Account["algorithm"];
 
   const digitsRaw = Number(params.get("digits") ?? "6");
   if (digitsRaw !== 6 && digitsRaw !== 7 && digitsRaw !== 8) {
-    throw new Error(`Unsupported digit count "${params.get("digits")}".`);
+    throw new Error("Unsupported digit count — use 6, 7 or 8.");
   }
   const digits = digitsRaw as Account["digits"];
 
   const period = Number(params.get("period") ?? "30");
   if (!Number.isInteger(period) || period <= 0) {
-    throw new Error(`Invalid period "${params.get("period")}".`);
+    throw new Error("Invalid period — use a whole number of seconds, e.g. 30.");
   }
 
   return { issuer, label, secret, algorithm, digits, period };

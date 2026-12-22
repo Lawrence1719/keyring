@@ -150,6 +150,22 @@ describe("parseOtpauthUri", () => {
     ).toThrow(/period/);
   });
 
+  test.each(["algorithm", "digits", "period"])(
+    "%s error never echoes URI values that could be a secret",
+    (param) => {
+      const uri = `otpauth://totp/x?secret=${RFC_SECRET}&${param}=${RFC_SECRET}`;
+      let message = "";
+      try {
+        parseOtpauthUri(uri);
+      } catch (error) {
+        message = (error as Error).message;
+      }
+      expect(message).toBeTruthy();
+      expect(message).not.toContain(RFC_SECRET);
+      expect(message).not.toContain("otpauth");
+    },
+  );
+
   test("malformed percent-encoding gives a friendly error without URI or secret", () => {
     const uri = `otpauth://totp/100%:alice?secret=${RFC_SECRET}`;
     let message = "";
