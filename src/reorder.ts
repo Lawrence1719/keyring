@@ -12,6 +12,7 @@ export function moveId(order: string[], id: string, to: number): string[] {
 }
 
 function tops(heights: number[], gap: number): number[] {
+  "worklet";
   const result: number[] = [];
   let top = 0;
   for (const height of heights) {
@@ -27,6 +28,7 @@ export function targetPosition(
   from: number,
   distance: number,
 ): number {
+  "worklet";
   const count = heights.length;
   if (count === 0 || from < 0 || from >= count) return 0;
   const origins = tops(heights, gap);
@@ -52,6 +54,7 @@ export function dragLimits(
   gap: number,
   from: number,
 ): { min: number; max: number } {
+  "worklet";
   const count = heights.length;
   if (count === 0 || from < 0 || from >= count) return { min: 0, max: 0 };
   const origins = tops(heights, gap);
@@ -65,6 +68,7 @@ export function settleDistance(
   from: number,
   to: number,
 ): number {
+  "worklet";
   const count = heights.length;
   if (count === 0 || from < 0 || from >= count || to < 0 || to >= count) return 0;
   const origins = tops(heights, gap);
