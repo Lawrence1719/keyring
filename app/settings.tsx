@@ -96,13 +96,15 @@ export default function SettingsScreen() {
               <Text style={[styles.rowLabel, { color: colors.text }]}>
                 Require Face ID or fingerprint
               </Text>
-              <Switch
-                value={lockOn}
-                onValueChange={(next) => void toggle(next)}
-                disabled={busy || securityLevel === null || (noPasscode && !lockOn)}
-                accessibilityLabel="Require Face ID or fingerprint"
-                trackColor={{ true: colors.accent }}
-              />
+              <View style={styles.switchWrap}>
+                <Switch
+                  value={lockOn}
+                  onValueChange={(next) => void toggle(next)}
+                  disabled={busy || securityLevel === null || (noPasscode && !lockOn)}
+                  accessibilityLabel="Require Face ID or fingerprint"
+                  trackColor={{ true: colors.accent }}
+                />
+              </View>
             </View>
             {lockOn || (noPasscode && !lockOn) || error ? (
               <View style={styles.rowNotes}>
@@ -157,6 +159,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   rowLabel: { fontSize: 16, flex: 1 },
+  // The native switch draws at the top of its layout box on iOS; stretching a
+  // wrapper and centering inside it keeps the switch level with the row label.
+  switchWrap: { alignSelf: "stretch", justifyContent: "center" },
   rowNotes: { paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
   hint: { fontSize: 14 },
   error: { fontSize: 14 },
