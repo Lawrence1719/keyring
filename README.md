@@ -64,3 +64,7 @@ Expo SDK 58, React Native, TypeScript, Expo Router, Reanimated, Gesture Handler,
 | `app/` | Screens and navigation |
 | `src/` | Codes, storage, backup, lock and import logic, plus components |
 | `__tests__/` | Unit tests |
+
+## License
+
+[MIT](LICENSE)
