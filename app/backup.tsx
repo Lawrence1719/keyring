@@ -27,8 +27,10 @@ import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { ScreenHeader } from "@/components/screen-header";
 import { TextField } from "@/components/text-field";
+import { useToast } from "@/components/toast";
 import { useColors } from "@/components/use-colors";
 import { isLocked } from "@/lock";
+import { importSummary } from "@/messages";
 import { listAccounts } from "@/storage";
 
 type Busy = "encrypt" | "share" | "pick" | "decrypt" | null;
@@ -55,6 +57,7 @@ function confirmUnreadable(count: number): Promise<boolean> {
 
 export default function BackupScreen() {
   const colors = useColors();
+  const showToast = useToast();
   const insets = useSafeAreaInsets();
   const [exportPass, setExportPass] = useState("");
   const [exportConfirm, setExportConfirm] = useState("");
@@ -256,7 +259,7 @@ export default function BackupScreen() {
           `${counts} Saving failed partway. Import the same file again to finish the rest.`,
         );
       } else {
-        setImportNote(counts);
+        showToast(importSummary(result.imported, result.skipped), "success");
         setPending(null);
       }
     } catch (error) {

@@ -23,6 +23,7 @@ import { Card } from "@/components/card";
 import { CountdownRing } from "@/components/countdown-ring";
 import { Icon } from "@/components/icon";
 import { ScreenHeader } from "@/components/screen-header";
+import { useToast } from "@/components/toast";
 import { scrim, useColors } from "@/components/use-colors";
 import { listAccounts, reorder } from "@/storage";
 import { generateCode, secondsRemaining } from "@/totp";
@@ -45,6 +46,7 @@ const MENU_ROW = 48;
 
 export default function AccountListScreen() {
   const colors = useColors();
+  const showToast = useToast();
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const windowRef = useRef(window);
@@ -57,9 +59,7 @@ export default function AccountListScreen() {
   const [unreadable, setUnreadable] = useState(0);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [now, setNow] = useState(() => Date.now());
-  const [copied, setCopied] = useState(false);
   const [query, setQuery] = useState("");
-  const [actionError, setActionError] = useState<string | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
   const orderRef = useRef<string[]>([]);
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
@@ -71,12 +71,6 @@ export default function AccountListScreen() {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1200);
-    return () => clearTimeout(timer);
-  }, [copied]);
 
   useEffect(() => {
     if (!menu) return;
@@ -112,8 +106,13 @@ export default function AccountListScreen() {
   );
 
   async function copyCode(account: Account, nowMs: number) {
-    await Clipboard.setStringAsync(generateCode(account, nowMs));
-    setCopied(true);
+    const name = account.issuer || account.label;
+    try {
+      await Clipboard.setStringAsync(generateCode(account, nowMs));
+      showToast(`${name} code copied`, "success");
+    } catch {
+      showToast("Couldn't copy the code. Try again.", "error");
+    }
   }
 
   function persistOrder(order: string[]) {
@@ -126,9 +125,9 @@ export default function AccountListScreen() {
         () => {
           pendingSavesRef.current -= 1;
         },
-        (error: unknown) => {
+        () => {
           pendingSavesRef.current -= 1;
-          setActionError((error as Error).message);
+          showToast("Couldn't save the new order. Try again.", "error");
           if (pendingSavesRef.current > 0) return;
           const generation = moveGenerationRef.current;
           listAccounts()
@@ -154,7 +153,6 @@ export default function AccountListScreen() {
     const target = index + direction;
     if (index === -1 || target < 0 || target >= order.length) return;
     moveGenerationRef.current += 1;
-    setActionError(null);
     const next = [...order];
     [next[index], next[target]] = [next[target], next[index]];
     orderRef.current = next;
@@ -298,9 +296,6 @@ export default function AccountListScreen() {
                     {unreadableMessage(unreadable)}
                   </Text>
                 ) : null}
-                {actionError ? (
-                  <Text style={[styles.warning, { color: colors.danger }]}>{actionError}</Text>
-                ) : null}
               </View>
             }
             ListEmptyComponent={
@@ -443,11 +438,6 @@ export default function AccountListScreen() {
           </Card>
         </>
       ) : null}
-      {copied ? (
-        <View style={[styles.toast, { backgroundColor: colors.text }]}>
-          <Text style={{ color: colors.background, fontSize: 15 }}>Copied</Text>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -508,12 +498,4 @@ const styles = StyleSheet.create({
   menuLabel: { fontSize: 16 },
   divider: { height: 1 },
   disabledRow: { opacity: 0.4 },
-  toast: {
-    position: "absolute",
-    bottom: 40,
-    alignSelf: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-    borderRadius: 20,
-  },
 });

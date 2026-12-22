@@ -18,6 +18,7 @@ import { Card } from "@/components/card";
 import { Icon } from "@/components/icon";
 import { ScreenHeader } from "@/components/screen-header";
 import { TextField } from "@/components/text-field";
+import { useToast } from "@/components/toast";
 import { useColors } from "@/components/use-colors";
 import { addAccount } from "@/storage";
 import { normalizeSecret } from "@/totp";
@@ -30,6 +31,7 @@ type Errors = { label?: string; secret?: string; period?: string; form?: string 
 
 export default function AddScreen() {
   const colors = useColors();
+  const showToast = useToast();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ manual?: string }>();
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -69,15 +71,18 @@ export default function AddScreen() {
     }
 
     setSaving(true);
+    const trimmedIssuer = issuer.trim();
+    const trimmedLabel = label.trim();
     try {
       await addAccount({
-        issuer: issuer.trim(),
-        label: label.trim(),
+        issuer: trimmedIssuer,
+        label: trimmedLabel,
         secret: normalized,
         algorithm,
         digits,
         period: periodNum,
       });
+      showToast(`${trimmedIssuer || trimmedLabel} added`, "success");
       router.back();
     } catch (error) {
       setErrors({ form: (error as Error).message });

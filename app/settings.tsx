@@ -15,11 +15,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Card } from "@/components/card";
 import { Icon } from "@/components/icon";
 import { ScreenHeader } from "@/components/screen-header";
+import { useToast } from "@/components/toast";
 import { useColors } from "@/components/use-colors";
 import { readLockSetting, writeLockSetting, type LockSetting } from "@/lock";
 
 export default function SettingsScreen() {
   const colors = useColors();
+  const showToast = useToast();
   const insets = useSafeAreaInsets();
   const [setting, setSetting] = useState<LockSetting | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -68,6 +70,7 @@ export default function SettingsScreen() {
       }
       await writeLockSetting(next ? "on" : "off");
       setSetting(next ? "on" : "off");
+      showToast(next ? "App lock is on" : "App lock is off", "success");
     } catch (saveError) {
       setError((saveError as Error).message);
     } finally {

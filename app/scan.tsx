@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { ScreenHeader } from "@/components/screen-header";
+import { useToast } from "@/components/toast";
 import {
   scanBackground,
   scanButton,
@@ -37,6 +38,7 @@ type PendingAccount = Omit<Account, "id" | "createdAt">;
 
 export default function ScanScreen() {
   const insets = useSafeAreaInsets();
+  const showToast = useToast();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [cameraAvailable, setCameraAvailable] = useState<boolean | null>(
     Platform.OS === "web" ? null : true,
@@ -102,6 +104,7 @@ export default function ScanScreen() {
     setSaving(true);
     try {
       await addAccount(pending);
+      showToast(`${pending.issuer || pending.label} added`, "success");
       router.dismissTo("/");
     } catch (error) {
       setSaveError((error as Error).message);

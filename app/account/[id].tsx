@@ -15,6 +15,7 @@ import { Button } from "@/components/button";
 import { Card } from "@/components/card";
 import { ScreenHeader } from "@/components/screen-header";
 import { TextField } from "@/components/text-field";
+import { useToast } from "@/components/toast";
 import { useColors } from "@/components/use-colors";
 import { isLocked } from "@/lock";
 import { deleteAccount, getAccount, updateAccount } from "@/storage";
@@ -23,6 +24,7 @@ import type { Account } from "@/types";
 export default function AccountScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
+  const showToast = useToast();
   const insets = useSafeAreaInsets();
   const [account, setAccount] = useState<Account | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "missing">("loading");
@@ -66,6 +68,7 @@ export default function AccountScreen() {
     setSaving(true);
     try {
       await updateAccount({ ...account, issuer: issuer.trim(), label: trimmedLabel });
+      showToast("Changes saved", "success");
       router.dismissTo("/");
     } catch (error) {
       setActionError((error as Error).message);
@@ -78,6 +81,7 @@ export default function AccountScreen() {
     setDeleting(true);
     try {
       await deleteAccount(account.id);
+      showToast(`${account.issuer || account.label} deleted`, "success");
       router.dismissTo("/");
     } catch (error) {
       setActionError((error as Error).message);

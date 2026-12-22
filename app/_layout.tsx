@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/button";
 import { Icon } from "@/components/icon";
+import { ToastProvider } from "@/components/toast";
 import {
   lockBackground,
   lockButton,
@@ -201,14 +202,16 @@ export default function RootLayout() {
         importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
       >
         <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-          <Stack screenOptions={{ headerShown: false }}>
-            <Stack.Screen name="index" options={{ title: "Keyring" }} />
-            <Stack.Screen name="add" options={{ title: "Add account" }} />
-            <Stack.Screen name="scan" options={{ title: "Scan QR code" }} />
-            <Stack.Screen name="account/[id]" options={{ title: "Account" }} />
-            <Stack.Screen name="settings" options={{ title: "Settings" }} />
-            <Stack.Screen name="backup" options={{ title: "Backup" }} />
-          </Stack>
+          <ToastProvider hidden={covered}>
+            <Stack screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="index" options={{ title: "Keyring" }} />
+              <Stack.Screen name="add" options={{ title: "Add account" }} />
+              <Stack.Screen name="scan" options={{ title: "Scan QR code" }} />
+              <Stack.Screen name="account/[id]" options={{ title: "Account" }} />
+              <Stack.Screen name="settings" options={{ title: "Settings" }} />
+              <Stack.Screen name="backup" options={{ title: "Backup" }} />
+            </Stack>
+          </ToastProvider>
         </ThemeProvider>
       </View>
       {covered ? (
