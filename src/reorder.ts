@@ -33,16 +33,17 @@ export function targetPosition(
   if (count === 0 || from < 0 || from >= count) return 0;
   const origins = tops(heights, gap);
   const centers = origins.map((top, i) => top + heights[i] / 2);
-  const center = centers[from] + distance;
+  const top = origins[from] + distance;
+  const bottom = top + heights[from];
   let target = from;
   if (distance > 0) {
     for (let i = from + 1; i < count; i += 1) {
-      if (center <= centers[i]) break;
+      if (bottom <= centers[i]) break;
       target = i;
     }
   } else if (distance < 0) {
     for (let i = from - 1; i >= 0; i -= 1) {
-      if (center >= centers[i]) break;
+      if (top >= centers[i]) break;
       target = i;
     }
   }

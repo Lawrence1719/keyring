@@ -52,21 +52,38 @@ describe("targetPosition", () => {
     expect(targetPosition(heights, gap, 1, 0)).toBe(1);
   });
 
-  it("steps down when the dragged center passes the next center", () => {
-    expect(targetPosition(heights, gap, 0, 90)).toBe(0);
-    expect(targetPosition(heights, gap, 0, 100)).toBe(1);
-    expect(targetPosition(heights, gap, 0, 200)).toBe(2);
+  it("steps down when the dragged bottom edge passes the next center", () => {
+    expect(targetPosition(heights, gap, 0, 40)).toBe(0);
+    expect(targetPosition(heights, gap, 0, 50)).toBe(1);
+    expect(targetPosition(heights, gap, 0, 150)).toBe(2);
   });
 
-  it("steps up when the dragged center passes the previous center", () => {
-    expect(targetPosition(heights, gap, 2, -90)).toBe(2);
-    expect(targetPosition(heights, gap, 2, -110)).toBe(1);
-    expect(targetPosition(heights, gap, 2, -200)).toBe(0);
+  it("steps up when the dragged top edge passes the previous center", () => {
+    expect(targetPosition(heights, gap, 2, -40)).toBe(2);
+    expect(targetPosition(heights, gap, 2, -50)).toBe(1);
+    expect(targetPosition(heights, gap, 2, -150)).toBe(0);
   });
 
   it("works with equal heights too", () => {
     expect(targetPosition([96, 96, 96], 12, 0, 120)).toBe(1);
     expect(targetPosition([96, 96, 96], 12, 2, -220)).toBe(0);
+  });
+
+  it("reaches first place at the min limit and last place at the max limit", () => {
+    const sets = [
+      [96, 96, 96],
+      [96, 96, 96, 96],
+      [100, 60, 120],
+      [80, 140, 70, 110],
+    ];
+    for (const list of sets) {
+      const last = list.length - 1;
+      for (let from = 0; from <= last; from += 1) {
+        const limits = dragLimits(list, 12, from);
+        expect(targetPosition(list, 12, from, limits.min)).toBe(0);
+        expect(targetPosition(list, 12, from, limits.max)).toBe(last);
+      }
+    }
   });
 
   it("stays inside the list far past both ends", () => {
