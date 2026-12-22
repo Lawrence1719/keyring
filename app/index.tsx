@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   AppState,
   BackHandler,
-  FlatList,
   Keyboard,
   PixelRatio,
   Platform,
@@ -19,22 +18,18 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AccountList, type AccountListHandle } from "@/components/account-list";
 import { Button } from "@/components/button";
 import { Card } from "@/components/card";
-import { CountdownRing } from "@/components/countdown-ring";
 import { Icon } from "@/components/icon";
 import { ScreenHeader } from "@/components/screen-header";
 import { useToast } from "@/components/toast";
 import { scrim, useColors } from "@/components/use-colors";
 import { isLocked } from "@/lock";
+import { moveId } from "@/reorder";
 import { listAccounts, reorder } from "@/storage";
-import { generateCode, secondsRemaining } from "@/totp";
+import { generateCode } from "@/totp";
 import type { Account } from "@/types";
-
-function splitCode(code: string): string {
-  const half = Math.ceil(code.length / 2);
-  return `${code.slice(0, half)} ${code.slice(half)}`;
-}
 
 function unreadableMessage(count: number): string {
   return count === 1
@@ -69,6 +64,11 @@ export default function AccountListScreen() {
   const moveGenerationRef = useRef(0);
   const tagRefs = useRef<Record<string, ViewInstance | null>>({});
   const keyboardOpenRef = useRef(false);
+  const listRef = useRef<AccountListHandle>(null);
+  const accountsRef = useRef<Account[]>([]);
+  useEffect(() => {
+    accountsRef.current = accounts;
+  }, [accounts]);
 
   useEffect(() => {
     const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
@@ -101,12 +101,20 @@ export default function AccountListScreen() {
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state !== "active") setMenu(null);
+      if (state !== "active") {
+        setMenu(null);
+        listRef.current?.cancelDrag();
+      }
     });
     return () => subscription.remove();
   }, []);
 
+  useEffect(() => {
+    if (isLocked()) listRef.current?.cancelDrag();
+  }, [now]);
+
   const load = useCallback(() => {
+    listRef.current?.cancelDrag();
     listAccounts()
       .then((result) => {
         setAccounts(result.accounts);
@@ -120,6 +128,9 @@ export default function AccountListScreen() {
   useFocusEffect(
     useCallback(() => {
       load();
+      return () => {
+        listRef.current?.cancelDrag();
+      };
     }, [load]),
   );
 
@@ -165,14 +176,10 @@ export default function AccountListScreen() {
       );
   }
 
-  function moveAccount(id: string, direction: -1 | 1) {
-    const order = orderRef.current;
-    const index = order.indexOf(id);
-    const target = index + direction;
-    if (index === -1 || target < 0 || target >= order.length) return;
+  function applyOrder(id: string, to: number) {
+    const next = moveId(orderRef.current, id, to);
+    if (next === orderRef.current) return;
     moveGenerationRef.current += 1;
-    const next = [...order];
-    [next[index], next[target]] = [next[target], next[index]];
     orderRef.current = next;
     setAccounts((current) =>
       next
@@ -180,6 +187,19 @@ export default function AccountListScreen() {
         .filter((account): account is Account => account != null),
     );
     persistOrder(next);
+  }
+
+  function moveAccount(id: string, direction: -1 | 1) {
+    const index = orderRef.current.indexOf(id);
+    if (index === -1) return;
+    applyOrder(id, index + direction);
+  }
+
+  function commitDrag(id: string, from: number, to: number) {
+    // Reset the drag values in the same tick as the new order renders so the
+    // released card never flashes back to its old slot.
+    listRef.current?.resetDrag();
+    if (to !== from) applyOrder(id, to);
   }
 
   const trimmedQuery = query.trim().toLowerCase();
@@ -221,6 +241,11 @@ export default function AccountListScreen() {
       },
       keyboardWasOpen ? 300 : 0,
     );
+  }
+
+  function openMenuIndex(index: number) {
+    const account = accountsRef.current[index];
+    if (account) openMenu(account, index);
   }
 
   const menuAccount = menu ? accounts.find((account) => account.id === menu.id) : undefined;
@@ -286,15 +311,23 @@ export default function AccountListScreen() {
             </View>
           </View>
         ) : (
-          <FlatList
-            data={visible}
-            keyExtractor={(account) => account.id}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[
-              styles.list,
-              { paddingBottom: insets.bottom + 16 },
-            ]}
-            ListHeaderComponent={
+          <AccountList
+            ref={listRef}
+            accounts={visible}
+            now={now}
+            colors={colors}
+            searching={searching}
+            menuId={menu?.id ?? null}
+            onCopy={(account) => void copyCode(account, Date.now())}
+            onOpenMenu={openMenu}
+            onOpenMenuIndex={openMenuIndex}
+            onCommit={commitDrag}
+            onMove={moveAccount}
+            onEdit={(account) => router.push(`/account/${account.id}`)}
+            registerTag={(id, node) => {
+              tagRefs.current[id] = node;
+            }}
+            header={
               <View style={styles.listHeader}>
                 <View style={[styles.search, { backgroundColor: colors.card }]}>
                   <Icon name="search" color={colors.muted} />
@@ -326,94 +359,24 @@ export default function AccountListScreen() {
                 ) : null}
               </View>
             }
-            ListEmptyComponent={
-              <View style={styles.noMatch}>
-                <Text style={[styles.noMatchText, { color: colors.muted }]}>
-                  No matching accounts
-                </Text>
-              </View>
+            emptyNode={
+              searching ? (
+                <View style={styles.noMatch}>
+                  <Text style={[styles.noMatchText, { color: colors.muted }]}>
+                    No matching accounts
+                  </Text>
+                </View>
+              ) : undefined
             }
-            ListFooterComponent={
-              searching || accounts.length === 0 ? undefined : (
+            footer={
+              searching ? undefined : (
                 <Text style={[styles.hint, { color: colors.muted }]}>
-                  Press and hold an account to edit or move it.
+                  {accounts.length === 1
+                    ? "Press and hold an account for more options."
+                    : "Hold an account and drag to move it. Hold and let go for more options."}
                 </Text>
               )
             }
-            renderItem={({ item, index }) => {
-              const remaining = secondsRemaining(item.period, now);
-              const name = item.issuer || item.label;
-              const code = generateCode(item, now);
-              const selected = menu?.id === item.id;
-              return (
-                <Pressable
-                  ref={(node) => {
-                    tagRefs.current[item.id] = node;
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    item.issuer
-                      ? `Copy code for ${item.issuer}, ${item.label}`
-                      : `Copy code for ${item.label}`
-                  }
-                  accessibilityValue={{ text: code }}
-                  accessibilityActions={[
-                    { name: "edit", label: "Edit" },
-                    ...(searching || index === 0
-                      ? []
-                      : [{ name: "moveup", label: "Move up" }]),
-                    ...(searching || index === accounts.length - 1
-                      ? []
-                      : [{ name: "movedown", label: "Move down" }]),
-                  ]}
-                  onAccessibilityAction={(event) => {
-                    if (event.nativeEvent.actionName === "edit") {
-                      router.push(`/account/${item.id}`);
-                    } else if (event.nativeEvent.actionName === "moveup") {
-                      moveAccount(item.id, -1);
-                    } else if (event.nativeEvent.actionName === "movedown") {
-                      moveAccount(item.id, 1);
-                    }
-                  }}
-                  onPress={() => void copyCode(item, Date.now())}
-                  onLongPress={() => openMenu(item, index)}
-                  delayLongPress={400}
-                  style={({ pressed }) => [
-                    styles.tag,
-                    {
-                      backgroundColor: colors.card,
-                      borderColor: selected ? colors.accent : "transparent",
-                    },
-                    pressed && styles.pressed,
-                  ]}
-                >
-                  <CountdownRing
-                    remaining={remaining}
-                    period={item.period}
-                    track={colors.soft}
-                    progress={colors.accent}
-                    hole={colors.background}
-                  />
-                  <View style={styles.tagText}>
-                    <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                      {name}
-                    </Text>
-                    {item.issuer ? (
-                      <Text style={[styles.label, { color: colors.muted }]} numberOfLines={1}>
-                        {item.label}
-                      </Text>
-                    ) : null}
-                    <Text
-                      style={[styles.code, { color: colors.text }]}
-                      numberOfLines={1}
-                      adjustsFontSizeToFit
-                    >
-                      {splitCode(code)}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            }}
           />
         )}
       </View>
@@ -476,7 +439,6 @@ const styles = StyleSheet.create({
   stateButton: { alignSelf: "stretch" },
   emptyText: { fontSize: 17, textAlign: "center" },
   warning: { fontSize: 14 },
-  list: { paddingHorizontal: 16, gap: 12 },
   listHeader: { gap: 12 },
   search: {
     borderRadius: 12,
@@ -491,27 +453,6 @@ const styles = StyleSheet.create({
   noMatch: { paddingVertical: 48, alignItems: "center" },
   noMatchText: { fontSize: 15 },
   hint: { fontSize: 14, textAlign: "center" },
-  tag: {
-    minHeight: 96,
-    borderWidth: 2,
-    borderRadius: 16,
-    borderTopLeftRadius: 48,
-    borderBottomLeftRadius: 48,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingLeft: 16,
-    paddingRight: 16,
-    paddingVertical: 12,
-  },
-  tagText: { flex: 1, gap: 2 },
-  name: { fontSize: 17, fontWeight: "600" },
-  label: { fontSize: 14 },
-  code: {
-    fontSize: 30,
-    fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }),
-    fontWeight: "600",
-  },
   pressed: { opacity: 0.8 },
   backdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
   menu: { position: "absolute", padding: 0, overflow: "hidden" },

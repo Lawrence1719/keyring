@@ -16,6 +16,7 @@ import Animated, {
 } from "react-native-reanimated";
 import {
   forwardRef,
+  useEffect,
   useImperativeHandle,
   useRef,
   type ReactNode,
@@ -103,7 +104,9 @@ export const AccountList = forwardRef<
   const dragEnabled = !searching && accounts.length > 1;
   const scrollRef = useAnimatedRef<React.ComponentRef<typeof ScrollView>>();
   const heightsRef = useRef<number[]>([]);
-  heightsRef.current.length = accounts.length;
+  useEffect(() => {
+    heightsRef.current.length = accounts.length;
+  }, [accounts.length]);
 
   const dragIndex = useSharedValue(-1);
   const targetIndex = useSharedValue(-1);
