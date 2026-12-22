@@ -6,29 +6,64 @@ export type Colors = {
   text: string;
   muted: string;
   accent: string;
+  onAccent: string;
+  soft: string;
   border: string;
+  inputBorder: string;
   danger: string;
+  toastBackground: string;
+  toastText: string;
+  toastSuccess: string;
+  toastError: string;
 };
 
 const light: Colors = {
-  background: "#F2F2F7",
+  background: "#E3ECFF",
   card: "#FFFFFF",
-  text: "#000000",
-  muted: "#6C6C70",
-  accent: "#007AFF",
-  border: "#D1D1D6",
-  danger: "#FF3B30",
+  text: "#0A1F4D",
+  muted: "#4A5F8F",
+  accent: "#1D56E0",
+  onAccent: "#FFFFFF",
+  soft: "#D0DFFF",
+  border: "#CBDAFA",
+  inputBorder: "#6B82B8",
+  danger: "#B3261E",
+  toastBackground: "#0A1F4D",
+  toastText: "#FFFFFF",
+  toastSuccess: "#8DB4FF",
+  toastError: "#FFB4AB",
 };
 
 const dark: Colors = {
-  background: "#000000",
-  card: "#1C1C1E",
-  text: "#FFFFFF",
-  muted: "#98989F",
-  accent: "#0A84FF",
-  border: "#38383A",
-  danger: "#FF453A",
+  background: "#081433",
+  card: "#15285A",
+  text: "#F1F5FF",
+  muted: "#AABDE8",
+  accent: "#8DB4FF",
+  onAccent: "#081433",
+  soft: "#1D3470",
+  border: "#2A4080",
+  inputBorder: "#6F8BCB",
+  danger: "#FFB4AB",
+  toastBackground: "#F1F5FF",
+  toastText: "#0A1F4D",
+  toastSuccess: "#1D56E0",
+  toastError: "#B3261E",
 };
+
+// Fixed in light and dark: the lock cover and the scan screen.
+export const lockBackground = "#1D56E0";
+export const lockText = "#FFFFFF";
+export const lockButton = "#FFFFFF";
+export const lockButtonText = "#123A9C";
+export const scanBackground = "#050B1C";
+export const scanText = "#FFFFFF";
+export const scanButton = "#1D3470";
+export const scanFrame = "#8DB4FF";
+export const scanMuted = "#AABDE8";
+export const scanDanger = "#FFB4AB";
+export const scanScrim = "rgba(5, 11, 28, 0.72)";
+export const scrim = "rgba(0, 0, 0, 0.4)";
 
 export function useColors(): Colors {
   return useColorScheme() === "dark" ? dark : light;
