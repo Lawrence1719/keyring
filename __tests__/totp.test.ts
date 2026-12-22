@@ -149,6 +149,48 @@ describe("parseOtpauthUri", () => {
       parseOtpauthUri(`otpauth://totp/x?secret=${RFC_SECRET}&period=0`),
     ).toThrow(/period/);
   });
+
+  test("malformed percent-encoding gives a friendly error without URI or secret", () => {
+    const uri = `otpauth://totp/100%:alice?secret=${RFC_SECRET}`;
+    let message = "";
+    try {
+      parseOtpauthUri(uri);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toBe("This QR code contains invalid character encoding.");
+    expect(message).not.toContain(RFC_SECRET);
+    expect(message).not.toContain("otpauth");
+    expect(() =>
+      parseOtpauthUri(`otpauth://totp/alice?secret=${RFC_SECRET}&issuer=%ZZ`),
+    ).toThrow("This QR code contains invalid character encoding.");
+  });
+
+  test("empty or whitespace-only issuer param falls back to the label prefix", () => {
+    const empty = parseOtpauthUri(
+      `otpauth://totp/Example:alice?secret=${RFC_SECRET}&issuer=`,
+    );
+    expect(empty.issuer).toBe("Example");
+    const spaces = parseOtpauthUri(
+      `otpauth://totp/Example:alice?secret=${RFC_SECRET}&issuer=%20%20`,
+    );
+    expect(spaces.issuer).toBe("Example");
+  });
+
+  test("scheme and type are case-insensitive, values keep their case", () => {
+    const parsed = parseOtpauthUri(
+      `OTPAUTH://TOTP/GitHub:Alice@Example.com?secret=${RFC_SECRET}`,
+    );
+    expect(parsed.issuer).toBe("GitHub");
+    expect(parsed.label).toBe("Alice@Example.com");
+    expect(() =>
+      parseOtpauthUri(`OTPAUTH://HOTP/x?secret=${RFC_SECRET}&counter=0`),
+    ).toThrow(/HOTP/);
+    const mixed = parseOtpauthUri(
+      `OtpAuth://Totp/Example:alice?secret=${RFC_SECRET}&issuer=AcMe`,
+    );
+    expect(mixed.issuer).toBe("AcMe");
+  });
 });
 
 describe("normalizeSecret", () => {

@@ -35,6 +35,14 @@ export function normalizeSecret(input: string): string {
   return cleaned;
 }
 
+function decodePart(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    throw new Error("This QR code contains invalid character encoding.");
+  }
+}
+
 function parseQuery(query: string): Map<string, string> {
   const params = new Map<string, string>();
   for (const pair of query.split("&")) {
@@ -42,26 +50,24 @@ function parseQuery(query: string): Map<string, string> {
     const eq = pair.indexOf("=");
     const key = eq === -1 ? pair : pair.slice(0, eq);
     const value = eq === -1 ? "" : pair.slice(eq + 1);
-    params.set(
-      decodeURIComponent(key),
-      decodeURIComponent(value.replace(/\+/g, " ")),
-    );
+    params.set(decodePart(key), decodePart(value.replace(/\+/g, " ")));
   }
   return params;
 }
 
 export function parseOtpauthUri(uri: string): Omit<Account, "id" | "createdAt"> {
   const trimmed = uri.trim();
-  if (trimmed.startsWith("otpauth://hotp/")) {
+  const lowered = trimmed.toLowerCase();
+  if (lowered.startsWith("otpauth://hotp/")) {
     throw new Error("HOTP (counter-based) codes aren't supported — only TOTP.");
   }
-  if (!trimmed.startsWith(TOTP_PREFIX)) {
+  if (!lowered.startsWith(TOTP_PREFIX)) {
     throw new Error("Not a TOTP QR code — expected an otpauth://totp/ link.");
   }
 
   const rest = trimmed.slice(TOTP_PREFIX.length);
   const qIndex = rest.indexOf("?");
-  const rawLabel = decodeURIComponent(qIndex === -1 ? rest : rest.slice(0, qIndex));
+  const rawLabel = decodePart(qIndex === -1 ? rest : rest.slice(0, qIndex));
   const params = parseQuery(qIndex === -1 ? "" : rest.slice(qIndex + 1));
 
   const rawSecret = params.get("secret");
@@ -73,7 +79,8 @@ export function parseOtpauthUri(uri: string): Omit<Account, "id" | "createdAt"> 
   const colon = rawLabel.indexOf(":");
   const labelPrefix = colon === -1 ? "" : rawLabel.slice(0, colon).trim();
   const label = (colon === -1 ? rawLabel : rawLabel.slice(colon + 1)).trim();
-  const issuer = (params.get("issuer") ?? labelPrefix).trim();
+  const issuerParam = params.get("issuer")?.trim();
+  const issuer = issuerParam ? issuerParam : labelPrefix;
 
   const algorithmRaw = (params.get("algorithm") ?? "SHA1").toUpperCase();
   if (algorithmRaw !== "SHA1" && algorithmRaw !== "SHA256" && algorithmRaw !== "SHA512") {
