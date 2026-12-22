@@ -38,7 +38,7 @@ A hold must **never** copy the code, whether or not the card moved.
 - Other cards slide to open a gap when the dragged card's leading edge (its bottom moving down, its top moving up) passes their center, about 200 ms.
 - Cards have different heights (no issuer, large text), so use measured heights, not a fixed one.
 - The card can't go above the first position or below the last.
-- Near the top or bottom edge of the visible list, the list scrolls by itself, faster closer to the edge. It stops at the ends. The card stays under the finger.
+- Near the top or bottom edge of the visible list, the list scrolls by itself, faster closer to the edge. It stops at the ends. The card stays under the finger. It starts only after the finger has moved more than 8 points, so a still hold near an edge opens the menu.
 - Codes and rings keep updating every second. That update must not move, drop or flicker the card.
 - Only one card can be dragged at a time. Ignore a second finger.
 - With Reduce Motion on, skip the scale and sliding animations. Dragging still works.

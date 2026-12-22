@@ -199,7 +199,8 @@ export const AccountList = forwardRef<
     if (dragIndex.get() !== index || pointers > 1) return;
     translation.set(translationY);
     applyDistance(index);
-    const speed = edgeSpeed(absoluteY);
+    // Holding still near an edge must open the menu, not scroll the card away.
+    const speed = maxAbs.get() < DRAG_THRESHOLD ? 0 : edgeSpeed(absoluteY);
     edgeVelocity.set(speed);
     setAutoScroll(speed !== 0);
   }
