@@ -149,15 +149,15 @@ export default function ScanScreen() {
         {permission.canAskAgain ? (
           <Button
             label="Allow camera"
-            background={scanButton}
-            foreground={scanText}
+            background={scanFrame}
+            foreground={scanBackground}
             onPress={requestPermission}
           />
         ) : (
           <Button
             label="Open Settings"
-            background={scanButton}
-            foreground={scanText}
+            background={scanFrame}
+            foreground={scanBackground}
             onPress={() => Linking.openSettings()}
           />
         )}
@@ -197,14 +197,14 @@ export default function ScanScreen() {
             label="Save account"
             busy={saving}
             busyLabel="Saving…"
-            background={scanButton}
-            foreground={scanText}
+            background={scanFrame}
+            foreground={scanBackground}
             onPress={() => void save()}
           />
           <Button
             label="Scan again"
             variant="secondary"
-            background={scanButton}
+            background={scanBackground}
             foreground={scanText}
             disabled={saving}
             onPress={scanAgain}
