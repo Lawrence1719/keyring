@@ -13,6 +13,7 @@ const ICONS = {
   keyboard: { ios: "keyboard", android: "keyboard" },
   lock: { ios: "lock", android: "lock" },
   backup: { ios: "square.and.arrow.up", android: "upload_file" },
+  import: { ios: "square.and.arrow.down", android: "download" },
   chevron: { ios: "chevron.right", android: "chevron_right" },
   delete: { ios: "trash", android: "delete" },
   success: { ios: "checkmark.circle.fill", android: "check_circle" },
