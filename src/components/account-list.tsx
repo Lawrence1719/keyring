@@ -413,7 +413,9 @@ function DraggableRow({
       else if (to <= index && index < from) shift = moved;
     }
     return {
-      transform: [{ translateY: withTiming(shift, { duration: reduceMotion ? 0 : 200 }) }],
+      transform: [
+        { translateY: from === -1 || reduceMotion ? shift : withTiming(shift, { duration: 200 }) },
+      ],
       zIndex: 0,
       elevation: 0,
       shadowOpacity: 0,
