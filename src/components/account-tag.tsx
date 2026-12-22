@@ -100,13 +100,6 @@ export const AccountTag = memo(function AccountTag({
         pressed && styles.pressed,
       ]}
     >
-      <CountdownRing
-        remaining={remaining}
-        period={period}
-        track={colors.soft}
-        progress={colors.accent}
-        hole={colors.background}
-      />
       <View style={styles.tagText}>
         <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
           {name}
@@ -124,6 +117,13 @@ export const AccountTag = memo(function AccountTag({
           {splitCode(code)}
         </Text>
       </View>
+      <CountdownRing
+        remaining={remaining}
+        period={period}
+        track={colors.soft}
+        progress={colors.accent}
+        hole={colors.background}
+      />
     </Pressable>
   );
 });
@@ -133,8 +133,8 @@ const styles = StyleSheet.create({
     minHeight: 84,
     borderWidth: 2,
     borderRadius: 16,
-    borderTopLeftRadius: 44,
-    borderBottomLeftRadius: 44,
+    borderTopRightRadius: 44,
+    borderBottomRightRadius: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,

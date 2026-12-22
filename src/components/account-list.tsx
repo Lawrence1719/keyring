@@ -502,7 +502,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     borderWidth: 2,
     borderRadius: 16,
-    borderTopLeftRadius: 44,
-    borderBottomLeftRadius: 44,
+    borderTopRightRadius: 44,
+    borderBottomRightRadius: 44,
   },
 });
