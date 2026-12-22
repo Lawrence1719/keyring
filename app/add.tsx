@@ -1,19 +1,277 @@
-import { Link } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { router } from "expo-router";
+import { useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+
+import { useColors } from "@/components/use-colors";
+import { addAccount } from "@/storage";
+import { normalizeSecret } from "@/totp";
+import type { Account } from "@/types";
+
+const ALGORITHMS: Account["algorithm"][] = ["SHA1", "SHA256", "SHA512"];
+const DIGITS: Account["digits"][] = [6, 7, 8];
+
+type Errors = { label?: string; secret?: string; period?: string; form?: string };
 
 export default function AddScreen() {
+  const colors = useColors();
+  const [showManual, setShowManual] = useState(false);
+  const [issuer, setIssuer] = useState("");
+  const [label, setLabel] = useState("");
+  const [secret, setSecret] = useState("");
+  const [advanced, setAdvanced] = useState(false);
+  const [algorithm, setAlgorithm] = useState<Account["algorithm"]>("SHA1");
+  const [digits, setDigits] = useState<Account["digits"]>(6);
+  const [period, setPeriod] = useState("30");
+  const [errors, setErrors] = useState<Errors>({});
+  const [saving, setSaving] = useState(false);
+
+  async function save() {
+    const next: Errors = {};
+    if (!label.trim()) next.label = "Enter a label, e.g. your email address.";
+    let normalized = "";
+    try {
+      normalized = normalizeSecret(secret);
+    } catch (error) {
+      next.secret = (error as Error).message;
+    }
+    const periodNum = Number(period);
+    if (!Number.isInteger(periodNum) || periodNum <= 0) {
+      next.period = "Period must be a whole number of seconds, e.g. 30.";
+    }
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    setSaving(true);
+    try {
+      await addAccount({
+        issuer: issuer.trim(),
+        label: label.trim(),
+        secret: normalized,
+        algorithm,
+        digits,
+        period: periodNum,
+      });
+      router.back();
+    } catch (error) {
+      setErrors({ form: (error as Error).message });
+      setSaving(false);
+    }
+  }
+
+  const inputStyle = [
+    styles.input,
+    {
+      backgroundColor: colors.card,
+      color: colors.text,
+      borderColor: colors.border,
+    },
+  ];
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.placeholder}>Add account (coming in Stage 2)</Text>
-      <Link href="/scan" style={styles.link}>
-        Scan QR code
-      </Link>
-    </View>
+    <KeyboardAvoidingView
+      style={[styles.screen, { backgroundColor: colors.background }]}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
+      <ScrollView contentContainerStyle={styles.content}>
+        <Pressable
+          style={[styles.choice, { backgroundColor: colors.card }]}
+          onPress={() => router.push("/scan")}
+        >
+          <Text style={[styles.choiceTitle, { color: colors.text }]}>Scan QR code</Text>
+          <Text style={[styles.choiceHint, { color: colors.muted }]}>
+            Use the camera to read a setup QR code
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={[styles.choice, { backgroundColor: colors.card }]}
+          onPress={() => setShowManual(true)}
+        >
+          <Text style={[styles.choiceTitle, { color: colors.text }]}>
+            Enter key manually
+          </Text>
+          <Text style={[styles.choiceHint, { color: colors.muted }]}>
+            Type the secret from the service&apos;s setup page
+          </Text>
+        </Pressable>
+
+        {showManual ? (
+          <View style={[styles.form, { backgroundColor: colors.card }]}>
+            <Text style={[styles.fieldLabel, { color: colors.muted }]}>Issuer</Text>
+            <TextInput
+              style={inputStyle}
+              value={issuer}
+              onChangeText={setIssuer}
+              placeholder="e.g. GitHub (optional)"
+              placeholderTextColor={colors.muted}
+            />
+
+            <Text style={[styles.fieldLabel, { color: colors.muted }]}>Label</Text>
+            <TextInput
+              style={inputStyle}
+              value={label}
+              onChangeText={setLabel}
+              placeholder="e.g. rence@example.com"
+              placeholderTextColor={colors.muted}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            {errors.label ? (
+              <Text style={[styles.error, { color: colors.danger }]}>{errors.label}</Text>
+            ) : null}
+
+            <Text style={[styles.fieldLabel, { color: colors.muted }]}>Secret</Text>
+            <TextInput
+              style={inputStyle}
+              value={secret}
+              onChangeText={setSecret}
+              placeholder="Base32 key"
+              placeholderTextColor={colors.muted}
+              autoCapitalize="characters"
+              autoCorrect={false}
+            />
+            {errors.secret ? (
+              <Text style={[styles.error, { color: colors.danger }]}>{errors.secret}</Text>
+            ) : null}
+
+            <Pressable onPress={() => setAdvanced(!advanced)}>
+              <Text style={[styles.advancedToggle, { color: colors.accent }]}>
+                {advanced ? "Hide advanced options" : "Advanced options"}
+              </Text>
+            </Pressable>
+
+            {advanced ? (
+              <View style={styles.advanced}>
+                <Text style={[styles.fieldLabel, { color: colors.muted }]}>Algorithm</Text>
+                <View style={styles.segmentRow}>
+                  {ALGORITHMS.map((value) => (
+                    <Pressable
+                      key={value}
+                      onPress={() => setAlgorithm(value)}
+                      style={[
+                        styles.segment,
+                        {
+                          borderColor: colors.border,
+                          backgroundColor:
+                            algorithm === value ? colors.accent : colors.background,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: algorithm === value ? "#FFFFFF" : colors.text,
+                          fontSize: 14,
+                        }}
+                      >
+                        {value}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <Text style={[styles.fieldLabel, { color: colors.muted }]}>Digits</Text>
+                <View style={styles.segmentRow}>
+                  {DIGITS.map((value) => (
+                    <Pressable
+                      key={value}
+                      onPress={() => setDigits(value)}
+                      style={[
+                        styles.segment,
+                        {
+                          borderColor: colors.border,
+                          backgroundColor:
+                            digits === value ? colors.accent : colors.background,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: digits === value ? "#FFFFFF" : colors.text,
+                          fontSize: 14,
+                        }}
+                      >
+                        {value}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+
+                <Text style={[styles.fieldLabel, { color: colors.muted }]}>
+                  Period (seconds)
+                </Text>
+                <TextInput
+                  style={inputStyle}
+                  value={period}
+                  onChangeText={setPeriod}
+                  keyboardType="number-pad"
+                  placeholder="30"
+                  placeholderTextColor={colors.muted}
+                />
+                {errors.period ? (
+                  <Text style={[styles.error, { color: colors.danger }]}>{errors.period}</Text>
+                ) : null}
+              </View>
+            ) : null}
+
+            {errors.form ? (
+              <Text style={[styles.error, { color: colors.danger }]}>{errors.form}</Text>
+            ) : null}
+
+            <Pressable
+              style={[styles.saveButton, { backgroundColor: colors.accent }]}
+              onPress={save}
+              disabled={saving}
+            >
+              <Text style={styles.saveButtonText}>
+                {saving ? "Saving…" : "Save account"}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
-  placeholder: { fontSize: 17, opacity: 0.6 },
-  link: { fontSize: 17, color: "#208AEF" },
+  screen: { flex: 1 },
+  content: { padding: 16, gap: 12 },
+  choice: { borderRadius: 12, padding: 16, gap: 4 },
+  choiceTitle: { fontSize: 17, fontWeight: "600" },
+  choiceHint: { fontSize: 14 },
+  form: { borderRadius: 12, padding: 16, gap: 6 },
+  fieldLabel: { fontSize: 13, marginTop: 8 },
+  input: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+  },
+  error: { fontSize: 13 },
+  advancedToggle: { fontSize: 15, marginTop: 10 },
+  advanced: { gap: 6 },
+  segmentRow: { flexDirection: "row", gap: 8 },
+  segment: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  saveButton: {
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: "center",
+    marginTop: 14,
+  },
+  saveButtonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
 });
