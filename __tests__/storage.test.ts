@@ -166,3 +166,76 @@ describe("storage — corrupt entry shapes", () => {
     expect(await getAccount("missing")).toBeNull();
   });
 });
+
+describe("storage — manage accounts", () => {
+  test("rename keeps id, secret, algorithm, digits, period and createdAt", async () => {
+    const account = await addAccount(data);
+    await updateAccount({ ...account, issuer: "GitLab", label: "renamed@example.com" });
+    expect(await getAccount(account.id)).toEqual({
+      ...account,
+      issuer: "GitLab",
+      label: "renamed@example.com",
+    });
+  });
+
+  test("delete removes only that account", async () => {
+    const first = await addAccount(data);
+    const second = await addAccount({ ...data, label: "second" });
+    const third = await addAccount({ ...data, label: "third" });
+    await deleteAccount(second.id);
+    expect(await getAccount(second.id)).toBeNull();
+    expect(await getAccount(first.id)).toEqual(first);
+    expect(await getAccount(third.id)).toEqual(third);
+    expect((await listAccounts()).accounts.map((a) => a.id)).toEqual([
+      first.id,
+      third.id,
+    ]);
+  });
+
+  test("reorder saves the full order", async () => {
+    const a = await addAccount(data);
+    const b = await addAccount({ ...data, label: "b" });
+    const c = await addAccount({ ...data, label: "c" });
+    await reorder([c.id, a.id, b.id]);
+    expect((await listAccounts()).accounts.map((x) => x.id)).toEqual([
+      c.id,
+      a.id,
+      b.id,
+    ]);
+  });
+
+  test("reorder keeps unreadable ids the UI didn't pass", async () => {
+    const healthy = await addAccount(data);
+    await SecureStore.setItemAsync("acct_corrupt", "{not json");
+    await SecureStore.setItemAsync(
+      "acct_index",
+      JSON.stringify([healthy.id, "corrupt"]),
+    );
+    await reorder([healthy.id]);
+    expect(await SecureStore.getItemAsync("acct_index")).toBe(
+      JSON.stringify([healthy.id, "corrupt"]),
+    );
+    expect(await listAccounts()).toEqual({ accounts: [healthy], unreadable: 1 });
+    expect(await SecureStore.getItemAsync("acct_corrupt")).toBe("{not json");
+  });
+
+  test("reorder keeps readable ids missing from the input at the end", async () => {
+    const a = await addAccount(data);
+    const b = await addAccount({ ...data, label: "b" });
+    await reorder([b.id]);
+    expect((await listAccounts()).accounts.map((x) => x.id)).toEqual([b.id, a.id]);
+  });
+
+  test("reorder ignores unknown ids", async () => {
+    const a = await addAccount(data);
+    await reorder([a.id, "ghost"]);
+    expect(await SecureStore.getItemAsync("acct_index")).toBe(JSON.stringify([a.id]));
+  });
+
+  test("reorder removes duplicate ids", async () => {
+    const a = await addAccount(data);
+    const b = await addAccount({ ...data, label: "b" });
+    await reorder([b.id, a.id, b.id]);
+    expect((await listAccounts()).accounts.map((x) => x.id)).toEqual([b.id, a.id]);
+  });
+});

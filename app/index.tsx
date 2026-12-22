@@ -1,6 +1,6 @@
 import * as Clipboard from "expo-clipboard";
-import { Link, Stack, useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { Link, router, Stack, useFocusEffect } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -8,11 +8,12 @@ import {
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 
 import { useColors } from "@/components/use-colors";
-import { listAccounts } from "@/storage";
+import { listAccounts, reorder } from "@/storage";
 import { generateCode, secondsRemaining } from "@/totp";
 import type { Account } from "@/types";
 
@@ -34,6 +35,10 @@ export default function AccountListScreen() {
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [now, setNow] = useState(() => Date.now());
   const [copied, setCopied] = useState(false);
+  const [query, setQuery] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const orderRef = useRef<string[]>([]);
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -50,6 +55,7 @@ export default function AccountListScreen() {
     listAccounts()
       .then((result) => {
         setAccounts(result.accounts);
+        orderRef.current = result.accounts.map((account) => account.id);
         setUnreadable(result.unreadable);
         setLoadState("ready");
       })
@@ -66,6 +72,40 @@ export default function AccountListScreen() {
     await Clipboard.setStringAsync(generateCode(account, nowMs));
     setCopied(true);
   }
+
+  function persistOrder(order: string[]) {
+    // Serialize writes so a slow earlier save can never overwrite a newer one.
+    saveChainRef.current = saveChainRef.current
+      .catch(() => {})
+      .then(() => reorder(order))
+      .catch((error: unknown) => setActionError((error as Error).message));
+  }
+
+  function moveAccount(id: string, direction: -1 | 1) {
+    const order = orderRef.current;
+    const index = order.indexOf(id);
+    const target = index + direction;
+    if (index === -1 || target < 0 || target >= order.length) return;
+    const next = [...order];
+    [next[index], next[target]] = [next[target], next[index]];
+    orderRef.current = next;
+    setAccounts((current) =>
+      next
+        .map((accountId) => current.find((account) => account.id === accountId))
+        .filter((account): account is Account => account != null),
+    );
+    persistOrder(next);
+  }
+
+  const trimmedQuery = query.trim().toLowerCase();
+  const searching = trimmedQuery.length > 0;
+  const visible = searching
+    ? accounts.filter(
+        (account) =>
+          account.issuer.toLowerCase().includes(trimmedQuery) ||
+          account.label.toLowerCase().includes(trimmedQuery),
+      )
+    : accounts;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -134,19 +174,53 @@ export default function AccountListScreen() {
         </View>
       ) : (
         <FlatList
-          data={accounts}
+          data={visible}
           keyExtractor={(account) => account.id}
           contentInsetAdjustmentBehavior="automatic"
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={styles.list}
           ListHeaderComponent={
-            unreadable > 0 ? (
-              <Text style={[styles.warning, { color: colors.danger }]}>
-                {unreadableMessage(unreadable)}
-              </Text>
-            ) : undefined
+            <View style={styles.listHeader}>
+              <TextInput
+                style={[
+                  styles.search,
+                  {
+                    backgroundColor: colors.card,
+                    color: colors.text,
+                    borderColor: colors.border,
+                  },
+                ]}
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search by issuer or label"
+                placeholderTextColor={colors.muted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                clearButtonMode="while-editing"
+                accessibilityLabel="Search accounts"
+              />
+              {unreadable > 0 ? (
+                <Text style={[styles.warning, { color: colors.danger }]}>
+                  {unreadableMessage(unreadable)}
+                </Text>
+              ) : null}
+              {actionError ? (
+                <Text style={[styles.warning, { color: colors.danger }]}>
+                  {actionError}
+                </Text>
+              ) : null}
+            </View>
           }
-          renderItem={({ item }) => {
+          ListEmptyComponent={
+            <View style={styles.noMatch}>
+              <Text style={[styles.noMatchText, { color: colors.muted }]}>
+                No matching accounts
+              </Text>
+            </View>
+          }
+          renderItem={({ item, index }) => {
             const remaining = secondsRemaining(item.period, now);
+            const name = item.issuer || item.label;
             return (
               <Pressable
                 onPress={() => copyCode(item, Date.now())}
@@ -155,7 +229,7 @@ export default function AccountListScreen() {
                 <View style={styles.rowTop}>
                   <View style={styles.rowLabels}>
                     <Text style={[styles.issuer, { color: colors.text }]} numberOfLines={1}>
-                      {item.issuer || item.label}
+                      {name}
                     </Text>
                     {item.issuer ? (
                       <Text style={[styles.label, { color: colors.muted }]} numberOfLines={1}>
@@ -177,6 +251,57 @@ export default function AccountListScreen() {
                       },
                     ]}
                   />
+                </View>
+                <View style={styles.rowControls}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Edit ${name}`}
+                    style={styles.controlButton}
+                    onPress={() => router.push(`/account/${item.id}`)}
+                  >
+                    <Text style={[styles.controlText, { color: colors.accent }]}>Edit</Text>
+                  </Pressable>
+                  {searching ? null : (
+                    <View style={styles.reorderButtons}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Move ${name} up`}
+                        style={styles.controlButton}
+                        disabled={index === 0}
+                        onPress={() => moveAccount(item.id, -1)}
+                      >
+                        <Text
+                          style={[
+                            styles.arrow,
+                            { color: index === 0 ? colors.border : colors.accent },
+                          ]}
+                        >
+                          ↑
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Move ${name} down`}
+                        style={styles.controlButton}
+                        disabled={index === accounts.length - 1}
+                        onPress={() => moveAccount(item.id, 1)}
+                      >
+                        <Text
+                          style={[
+                            styles.arrow,
+                            {
+                              color:
+                                index === accounts.length - 1
+                                  ? colors.border
+                                  : colors.accent,
+                            },
+                          ]}
+                        >
+                          ↓
+                        </Text>
+                      </Pressable>
+                    </View>
+                  )}
                 </View>
               </Pressable>
             );
@@ -202,9 +327,19 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   list: { padding: 16, gap: 12 },
+  listHeader: { gap: 12 },
+  search: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 16,
+  },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
   emptyText: { fontSize: 17 },
   warning: { fontSize: 14 },
+  noMatch: { paddingVertical: 48, alignItems: "center" },
+  noMatchText: { fontSize: 15 },
   addButton: {
     paddingHorizontal: 24,
     paddingVertical: 12,
@@ -228,6 +363,21 @@ const styles = StyleSheet.create({
   },
   barTrack: { height: 4, borderRadius: 2, overflow: "hidden" },
   barFill: { height: 4, borderRadius: 2 },
+  rowControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  reorderButtons: { flexDirection: "row", gap: 8 },
+  controlButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
+  controlText: { fontSize: 15, fontWeight: "600" },
+  arrow: { fontSize: 20, fontWeight: "600" },
   toast: {
     position: "absolute",
     bottom: 40,

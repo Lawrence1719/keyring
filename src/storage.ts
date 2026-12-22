@@ -107,5 +107,18 @@ export async function deleteAccount(id: string): Promise<void> {
 }
 
 export async function reorder(ids: string[]): Promise<void> {
-  await writeIndex(ids);
+  const stored = await readIndex();
+  const known = new Set(stored);
+  const placed = new Set<string>();
+  const next: string[] = [];
+  for (const id of ids) {
+    if (!known.has(id) || placed.has(id)) continue;
+    placed.add(id);
+    next.push(id);
+  }
+  // Keep every stored id the caller didn't mention (e.g. unreadable entries).
+  for (const id of stored) {
+    if (!placed.has(id)) next.push(id);
+  }
+  await writeIndex(next);
 }
