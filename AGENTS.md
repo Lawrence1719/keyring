@@ -25,7 +25,7 @@ Run lint and typecheck before declaring any task done.
 
 ## Navigation & Routing
 
-- Use **Expo Router** for all navigation. Routes live in `app/` at the project root — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) in `src/`. The full build plan and fixed decisions are in `QODER_INSTRUCTIONS.md`.
+- Use **Expo Router** for all navigation. Routes live in `app/` at the project root — every file there is a screen, `_layout.tsx` files define navigators. Keep non-route code (components, hooks, utils) in `src/`. The full build plan and fixed decisions are in `docs/planning/QODER_INSTRUCTIONS.md`.
 - Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
 - Docs: https://docs.expo.dev/router/introduction.md
 

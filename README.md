@@ -43,7 +43,7 @@ npm install
 npx expo run:ios
 ```
 
-Use `npx expo run:android` for Android. To install it on your own phone for free, follow [INSTALL.md](INSTALL.md). Use your own bundle identifier in `app.json`.
+Use `npx expo run:android` for Android. To install it on your own phone for free, follow [the install guide](docs/INSTALL.md). Use your own bundle identifier in `app.json`.
 
 > **Deleting the app can delete its accounts.** Export a backup first.
 
@@ -64,6 +64,9 @@ Expo SDK 58, React Native, TypeScript, Expo Router, Reanimated, Gesture Handler,
 | `app/` | Screens and navigation |
 | `src/` | Codes, storage, backup, lock and import logic, plus components |
 | `__tests__/` | Unit tests |
+| `assets/` | App icons, splash image and the logo |
+| `plugins/` | Expo config plugin for the iOS status bar |
+| `docs/` | Install guide, screenshots and planning notes |
 
 ## License
 
