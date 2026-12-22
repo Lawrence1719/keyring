@@ -196,6 +196,7 @@ export default function RootLayout() {
             <Stack.Screen name="scan" options={{ title: "Scan QR code" }} />
             <Stack.Screen name="account/[id]" options={{ title: "Account" }} />
             <Stack.Screen name="settings" options={{ title: "Settings" }} />
+            <Stack.Screen name="backup" options={{ title: "Backup" }} />
           </Stack>
         </ThemeProvider>
       </View>

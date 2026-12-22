@@ -1,7 +1,15 @@
 import * as LocalAuthentication from "expo-local-authentication";
-import { useFocusEffect } from "expo-router";
+import { Link, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from "react-native";
 
 import { useColors } from "@/components/use-colors";
 import { readLockSetting, writeLockSetting, type LockSetting } from "@/lock";
@@ -102,6 +110,14 @@ export default function SettingsScreen() {
         ) : null}
         {error ? <Text style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
       </View>
+      <Link href="/backup" asChild>
+        <Pressable
+          accessibilityRole="button"
+          style={[styles.card, { backgroundColor: colors.card }]}
+        >
+          <Text style={[styles.rowLabel, { color: colors.accent }]}>Backup &amp; restore</Text>
+        </Pressable>
+      </Link>
     </ScrollView>
   );
 }

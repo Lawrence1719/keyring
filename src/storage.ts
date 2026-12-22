@@ -28,7 +28,7 @@ async function writeIndex(ids: string[]): Promise<void> {
   await SecureStore.setItemAsync(INDEX_KEY, JSON.stringify(ids));
 }
 
-function isAccount(value: unknown): value is Account {
+export function isAccount(value: unknown): value is Account {
   if (typeof value !== "object" || value === null) return false;
   const a = value as Record<string, unknown>;
   return (
