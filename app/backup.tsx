@@ -4,17 +4,15 @@ import { useFocusEffect } from "expo-router";
 import * as Sharing from "expo-sharing";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   Keyboard,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   MAX_BACKUP_BYTES,
@@ -25,6 +23,10 @@ import {
   sealAccounts,
   type BackupEnvelope,
 } from "@/backup";
+import { Button } from "@/components/button";
+import { Card } from "@/components/card";
+import { ScreenHeader } from "@/components/screen-header";
+import { TextField } from "@/components/text-field";
 import { useColors } from "@/components/use-colors";
 import { isLocked } from "@/lock";
 import { listAccounts } from "@/storage";
@@ -53,6 +55,7 @@ function confirmUnreadable(count: number): Promise<boolean> {
 
 export default function BackupScreen() {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const [exportPass, setExportPass] = useState("");
   const [exportConfirm, setExportConfirm] = useState("");
   const [importPass, setImportPass] = useState("");
@@ -288,193 +291,115 @@ export default function BackupScreen() {
     setImportNote(null);
   }
 
-  const inputStyle = [
-    styles.input,
-    { backgroundColor: colors.background, color: colors.text, borderColor: colors.border },
-  ];
-
   return (
-    <ScrollView
-      style={[styles.screen, { backgroundColor: colors.background }]}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets
-      contentInsetAdjustmentBehavior="automatic"
-    >
-      <View style={[styles.card, { backgroundColor: colors.card }]}>
-        <Text style={[styles.cardTitle, { color: colors.text }]}>Export backup</Text>
-        <Text style={[styles.hint, { color: colors.muted }]}>
-          Encrypts your accounts into one file you can save to Files, iCloud Drive or Google
-          Drive.
-        </Text>
-        <Text style={[styles.warning, { color: colors.danger }]}>
-          If you forget this passphrase, the backup can&apos;t be recovered. There is no reset.
-        </Text>
-        <TextInput
-          style={inputStyle}
-          value={exportPass}
-          onChangeText={setExportPass}
-          placeholder="Passphrase (at least 10 characters)"
-          placeholderTextColor={colors.muted}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          accessibilityLabel="Backup passphrase"
-        />
-        <TextInput
-          style={inputStyle}
-          value={exportConfirm}
-          onChangeText={setExportConfirm}
-          placeholder="Repeat passphrase"
-          placeholderTextColor={colors.muted}
-          secureTextEntry
-          autoCapitalize="none"
-          autoCorrect={false}
-          accessibilityLabel="Repeat backup passphrase"
-        />
-        {exportError ? (
-          <Text style={[styles.error, { color: colors.danger }]}>{exportError}</Text>
-        ) : null}
-        {exportNote ? (
-          <Text style={[styles.hint, { color: colors.muted }]}>{exportNote}</Text>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          style={[
-            styles.button,
-            { backgroundColor: colors.accent },
-            busy !== null && styles.buttonDisabled,
-          ]}
-          onPress={() => void runExport()}
-          disabled={busy !== null}
-        >
-          {busy === "encrypt" || busy === "share" ? (
-            <View style={styles.buttonBusyRow}>
-              <ActivityIndicator color="#FFFFFF" />
-              <Text style={styles.buttonBusyText}>{BUSY_LABEL[busy]}</Text>
-            </View>
-          ) : (
-            <Text style={styles.buttonText}>Export backup</Text>
-          )}
-        </Pressable>
-      </View>
-
-      <View style={[styles.card, { backgroundColor: colors.card }]}>
-        <Text style={[styles.cardTitle, { color: colors.text }]}>Import backup</Text>
-        <Text style={[styles.hint, { color: colors.muted }]}>
-          Adds accounts from a Keyring backup file. Existing accounts are never changed;
-          duplicates are skipped.
-        </Text>
-        {pending ? (
-          <>
-            <TextInput
-              style={inputStyle}
-              value={importPass}
-              onChangeText={setImportPass}
-              placeholder="Passphrase for this backup"
-              placeholderTextColor={colors.muted}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              accessibilityLabel="Import passphrase"
-            />
-            <Pressable
-              accessibilityRole="button"
-              style={[
-                styles.button,
-                { backgroundColor: colors.accent },
-                busy !== null && styles.buttonDisabled,
-              ]}
-              onPress={() => void runImport()}
-              disabled={busy !== null}
-            >
-              {busy === "decrypt" ? (
-                <View style={styles.buttonBusyRow}>
-                  <ActivityIndicator color="#FFFFFF" />
-                  <Text style={styles.buttonBusyText}>{BUSY_LABEL[busy]}</Text>
-                </View>
-              ) : (
-                <Text style={styles.buttonText}>Import accounts</Text>
-              )}
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              style={[styles.cancelButton, busy !== null && styles.buttonDisabled]}
-              onPress={cancelImport}
-              disabled={busy !== null}
-            >
-              <Text style={[styles.cancelText, { color: colors.accent }]}>Cancel</Text>
-            </Pressable>
-          </>
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            style={[
-              styles.button,
-              { backgroundColor: colors.accent },
-              busy !== null && styles.buttonDisabled,
-            ]}
-            onPress={() => void chooseFile()}
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader title="Backup" />
+      <ScrollView
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 16 }]}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
+        <Card style={styles.card}>
+          <Text style={[styles.cardTitle, { color: colors.text }]}>Export backup</Text>
+          <Text style={[styles.hint, { color: colors.muted }]}>
+            Encrypts your accounts into one file you can save to Files, iCloud Drive or Google
+            Drive.
+          </Text>
+          <Text style={[styles.warning, { color: colors.danger }]}>
+            If you forget this passphrase, the backup can&apos;t be recovered. There is no reset.
+          </Text>
+          <TextField
+            value={exportPass}
+            onChangeText={setExportPass}
+            placeholder="Passphrase (at least 10 characters)"
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            accessibilityLabel="Backup passphrase"
+          />
+          <TextField
+            value={exportConfirm}
+            onChangeText={setExportConfirm}
+            placeholder="Repeat passphrase"
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+            accessibilityLabel="Repeat backup passphrase"
+          />
+          {exportError ? (
+            <Text style={[styles.error, { color: colors.danger }]}>{exportError}</Text>
+          ) : null}
+          {exportNote ? (
+            <Text style={[styles.hint, { color: colors.muted }]}>{exportNote}</Text>
+          ) : null}
+          <Button
+            label="Export backup"
+            busy={busy === "encrypt" || busy === "share"}
+            busyLabel={busy === "encrypt" || busy === "share" ? BUSY_LABEL[busy] : undefined}
             disabled={busy !== null}
-          >
-            {busy === "pick" ? (
-              <View style={styles.buttonBusyRow}>
-                <ActivityIndicator color="#FFFFFF" />
-                <Text style={styles.buttonBusyText}>{BUSY_LABEL[busy]}</Text>
-              </View>
-            ) : (
-              <Text style={styles.buttonText}>Choose backup file…</Text>
-            )}
-          </Pressable>
-        )}
-        {importError ? (
-          <Text style={[styles.error, { color: colors.danger }]}>{importError}</Text>
-        ) : null}
-        {importNote ? (
-          <Text style={[styles.hint, { color: colors.muted }]}>{importNote}</Text>
-        ) : null}
-      </View>
-    </ScrollView>
+            onPress={() => void runExport()}
+          />
+        </Card>
+
+        <Card style={styles.card}>
+          <Text style={[styles.cardTitle, { color: colors.text }]}>Import backup</Text>
+          <Text style={[styles.hint, { color: colors.muted }]}>
+            Adds accounts from a Keyring backup file. Existing accounts are never changed;
+            duplicates are skipped.
+          </Text>
+          {pending ? (
+            <>
+              <TextField
+                value={importPass}
+                onChangeText={setImportPass}
+                placeholder="Passphrase for this backup"
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                accessibilityLabel="Import passphrase"
+              />
+              <Button
+                label="Import accounts"
+                busy={busy === "decrypt"}
+                busyLabel={busy === "decrypt" ? BUSY_LABEL[busy] : undefined}
+                disabled={busy !== null}
+                onPress={() => void runImport()}
+              />
+              <Button
+                label="Cancel"
+                variant="secondary"
+                disabled={busy !== null}
+                onPress={cancelImport}
+              />
+            </>
+          ) : (
+            <Button
+              label="Choose backup file…"
+              variant="secondary"
+              busy={busy === "pick"}
+              busyLabel={busy === "pick" ? BUSY_LABEL[busy] : undefined}
+              disabled={busy !== null}
+              onPress={() => void chooseFile()}
+            />
+          )}
+          {importError ? (
+            <Text style={[styles.error, { color: colors.danger }]}>{importError}</Text>
+          ) : null}
+          {importNote ? (
+            <Text style={[styles.hint, { color: colors.muted }]}>{importNote}</Text>
+          ) : null}
+        </Card>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, paddingBottom: 32, gap: 12 },
-  card: { borderRadius: 12, padding: 16, gap: 8 },
+  content: { padding: 16, gap: 12 },
+  card: { gap: 12 },
   cardTitle: { fontSize: 17, fontWeight: "700" },
-  hint: { fontSize: 13 },
-  warning: { fontSize: 13, fontWeight: "600" },
-  error: { fontSize: 13 },
-  input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-  },
-  button: {
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: "center",
-    marginTop: 6,
-  },
-  buttonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
-  buttonDisabled: { opacity: 0.5 },
-  buttonBusyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    paddingHorizontal: 12,
-  },
-  buttonBusyText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "600",
-    textAlign: "center",
-    flexShrink: 1,
-  },
-  cancelButton: { alignItems: "center", paddingVertical: 8 },
-  cancelText: { fontSize: 15, fontWeight: "600" },
+  hint: { fontSize: 14 },
+  warning: { fontSize: 14, fontWeight: "600" },
+  error: { fontSize: 14 },
 });

@@ -1,20 +1,23 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
   type ScrollViewInstance,
   type TextInstance,
   type ViewInstance,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Button } from "@/components/button";
+import { Card } from "@/components/card";
+import { Icon } from "@/components/icon";
+import { ScreenHeader } from "@/components/screen-header";
+import { TextField } from "@/components/text-field";
 import { useColors } from "@/components/use-colors";
 import { addAccount } from "@/storage";
 import { normalizeSecret } from "@/totp";
@@ -27,7 +30,7 @@ type Errors = { label?: string; secret?: string; period?: string; form?: string 
 
 export default function AddScreen() {
   const colors = useColors();
-  const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ manual?: string }>();
   const scrollRef = useRef<ScrollViewInstance>(null);
   const errorAnchors = useRef<
@@ -85,8 +88,6 @@ export default function AddScreen() {
   function scrollToFirstError(next: Errors) {
     const key = (["label", "secret", "period", "form"] as const).find((k) => next[k]);
     if (!key) return;
-    const inset = Platform.OS === "ios" ? headerHeight + 16 : 16;
-    const minOffset = Platform.OS === "ios" ? -headerHeight : 0;
     requestAnimationFrame(() => {
       const scroll = scrollRef.current;
       const anchor = errorAnchors.current[key];
@@ -94,191 +95,197 @@ export default function AddScreen() {
       if (!scroll || !anchor || !inner) return;
       anchor.measureLayout(
         inner,
-        (_x, y) => scroll.scrollTo({ y: Math.max(minOffset, y - inset), animated: true }),
+        (_x, y) => scroll.scrollTo({ y: Math.max(0, y - 16), animated: true }),
         () => scroll.scrollToEnd({ animated: true }),
       );
     });
   }
-
-  const inputStyle = [
-    styles.input,
-    {
-      backgroundColor: colors.card,
-      color: colors.text,
-      borderColor: colors.border,
-    },
-  ];
 
   return (
     <KeyboardAvoidingView
       style={[styles.screen, { backgroundColor: colors.background }]}
       behavior="padding"
     >
+      <ScreenHeader title="Add account" />
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 16 }]}
         keyboardShouldPersistTaps="handled"
-        contentInsetAdjustmentBehavior="automatic"
       >
         <Pressable
-          style={[styles.choice, { backgroundColor: colors.card }]}
+          accessibilityRole="button"
+          accessibilityLabel="Scan QR code"
           onPress={() => router.push("/scan")}
+          style={({ pressed }) => pressed && styles.pressed}
         >
-          <Text style={[styles.choiceTitle, { color: colors.text }]}>Scan QR code</Text>
-          <Text style={[styles.choiceHint, { color: colors.muted }]}>
-            Use the camera to read a setup QR code
-          </Text>
+          <Card style={styles.choice}>
+            <View style={[styles.choiceIcon, { backgroundColor: colors.accent }]}>
+              <Icon name="scan" color={colors.onAccent} />
+            </View>
+            <View style={styles.choiceText}>
+              <Text style={[styles.choiceTitle, { color: colors.text }]}>Scan QR code</Text>
+              <Text style={[styles.choiceHint, { color: colors.muted }]}>
+                Use the camera to read a setup QR code
+              </Text>
+            </View>
+          </Card>
         </Pressable>
 
         <Pressable
-          style={[styles.choice, { backgroundColor: colors.card }]}
+          accessibilityRole="button"
+          accessibilityLabel="Enter key manually"
           onPress={() => setShowManual(true)}
+          style={({ pressed }) => pressed && styles.pressed}
         >
-          <Text style={[styles.choiceTitle, { color: colors.text }]}>
-            Enter key manually
-          </Text>
-          <Text style={[styles.choiceHint, { color: colors.muted }]}>
-            Type the secret from the service&apos;s setup page
-          </Text>
+          <Card style={styles.choice}>
+            <View style={[styles.choiceIcon, { backgroundColor: colors.soft }]}>
+              <Icon name="keyboard" color={colors.text} />
+            </View>
+            <View style={styles.choiceText}>
+              <Text style={[styles.choiceTitle, { color: colors.text }]}>
+                Enter key manually
+              </Text>
+              <Text style={[styles.choiceHint, { color: colors.muted }]}>
+                Type the secret from the service&apos;s setup page
+              </Text>
+            </View>
+          </Card>
         </Pressable>
 
         {manualOpen ? (
-          <View style={[styles.form, { backgroundColor: colors.card }]}>
-            <Text style={[styles.fieldLabel, { color: colors.muted }]}>Issuer</Text>
-            <TextInput
-              style={inputStyle}
+          <Card style={styles.form}>
+            <TextField
+              label="Issuer"
               value={issuer}
               onChangeText={setIssuer}
               placeholder="e.g. GitHub (optional)"
-              placeholderTextColor={colors.muted}
             />
 
             <View
               ref={(node) => {
                 errorAnchors.current.label = node;
               }}
-              style={styles.fieldGroup}
             >
-              <Text style={[styles.fieldLabel, { color: colors.muted }]}>Label</Text>
-              <TextInput
-                style={inputStyle}
+              <TextField
+                label="Label"
                 value={label}
                 onChangeText={setLabel}
                 placeholder="e.g. name@example.com"
-                placeholderTextColor={colors.muted}
                 autoCapitalize="none"
                 autoCorrect={false}
+                error={errors.label}
               />
-              {errors.label ? (
-                <Text style={[styles.error, { color: colors.danger }]}>{errors.label}</Text>
-              ) : null}
             </View>
 
             <View
               ref={(node) => {
                 errorAnchors.current.secret = node;
               }}
-              style={styles.fieldGroup}
             >
-              <Text style={[styles.fieldLabel, { color: colors.muted }]}>Secret</Text>
-              <TextInput
-                style={inputStyle}
+              <TextField
+                label="Secret"
                 value={secret}
                 onChangeText={setSecret}
                 placeholder="Base32 key"
-                placeholderTextColor={colors.muted}
                 autoCapitalize="characters"
                 autoCorrect={false}
+                error={errors.secret}
               />
-              {errors.secret ? (
-                <Text style={[styles.error, { color: colors.danger }]}>{errors.secret}</Text>
-              ) : null}
             </View>
 
-            <Pressable onPress={() => setAdvanced(!advanced)}>
-              <Text style={[styles.advancedToggle, { color: colors.accent }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setAdvanced(!advanced)}
+              style={({ pressed }) => [styles.advancedToggle, pressed && styles.pressed]}
+            >
+              <Text style={[styles.advancedToggleText, { color: colors.accent }]}>
                 {advanced ? "Hide advanced options" : "Advanced options"}
               </Text>
             </Pressable>
 
             {advanced ? (
               <View style={styles.advanced}>
-                <Text style={[styles.fieldLabel, { color: colors.muted }]}>Algorithm</Text>
-                <View style={styles.segmentRow}>
-                  {ALGORITHMS.map((value) => (
-                    <Pressable
-                      key={value}
-                      onPress={() => setAlgorithm(value)}
-                      style={[
-                        styles.segment,
-                        {
-                          borderColor: colors.border,
-                          backgroundColor:
-                            algorithm === value ? colors.accent : colors.background,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          color: algorithm === value ? "#FFFFFF" : colors.text,
-                          fontSize: 14,
-                        }}
-                      >
-                        {value}
-                      </Text>
-                    </Pressable>
-                  ))}
+                <View style={styles.fieldGroup}>
+                  <Text style={[styles.fieldLabel, { color: colors.muted }]}>Algorithm</Text>
+                  <View style={styles.segmentRow}>
+                    {ALGORITHMS.map((value) => {
+                      const selected = algorithm === value;
+                      return (
+                        <Pressable
+                          key={value}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          onPress={() => setAlgorithm(value)}
+                          style={({ pressed }) => [
+                            styles.segment,
+                            {
+                              borderColor: selected ? colors.accent : colors.inputBorder,
+                              backgroundColor: selected ? colors.accent : "transparent",
+                            },
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.segmentText,
+                              { color: selected ? colors.onAccent : colors.text },
+                            ]}
+                          >
+                            {value}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 </View>
 
-                <Text style={[styles.fieldLabel, { color: colors.muted }]}>Digits</Text>
-                <View style={styles.segmentRow}>
-                  {DIGITS.map((value) => (
-                    <Pressable
-                      key={value}
-                      onPress={() => setDigits(value)}
-                      style={[
-                        styles.segment,
-                        {
-                          borderColor: colors.border,
-                          backgroundColor:
-                            digits === value ? colors.accent : colors.background,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={{
-                          color: digits === value ? "#FFFFFF" : colors.text,
-                          fontSize: 14,
-                        }}
-                      >
-                        {value}
-                      </Text>
-                    </Pressable>
-                  ))}
+                <View style={styles.fieldGroup}>
+                  <Text style={[styles.fieldLabel, { color: colors.muted }]}>Digits</Text>
+                  <View style={styles.segmentRow}>
+                    {DIGITS.map((value) => {
+                      const selected = digits === value;
+                      return (
+                        <Pressable
+                          key={value}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected }}
+                          onPress={() => setDigits(value)}
+                          style={({ pressed }) => [
+                            styles.segment,
+                            {
+                              borderColor: selected ? colors.accent : colors.inputBorder,
+                              backgroundColor: selected ? colors.accent : "transparent",
+                            },
+                            pressed && styles.pressed,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.segmentText,
+                              { color: selected ? colors.onAccent : colors.text },
+                            ]}
+                          >
+                            {value}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 </View>
 
                 <View
                   ref={(node) => {
                     errorAnchors.current.period = node;
                   }}
-                  style={styles.fieldGroup}
                 >
-                  <Text style={[styles.fieldLabel, { color: colors.muted }]}>
-                    Period (seconds)
-                  </Text>
-                  <TextInput
-                    style={inputStyle}
+                  <TextField
+                    label="Period (seconds)"
                     value={period}
                     onChangeText={setPeriod}
                     keyboardType="number-pad"
                     placeholder="30"
-                    placeholderTextColor={colors.muted}
+                    error={errors.period}
                   />
-                  {errors.period ? (
-                    <Text style={[styles.error, { color: colors.danger }]}>
-                      {errors.period}
-                    </Text>
-                  ) : null}
                 </View>
               </View>
             ) : null}
@@ -294,16 +301,13 @@ export default function AddScreen() {
               </Text>
             ) : null}
 
-            <Pressable
-              style={[styles.saveButton, { backgroundColor: colors.accent }]}
-              onPress={save}
-              disabled={saving}
-            >
-              <Text style={styles.saveButtonText}>
-                {saving ? "Saving…" : "Save account"}
-              </Text>
-            </Pressable>
-          </View>
+            <Button
+              label="Save account"
+              busy={saving}
+              busyLabel="Saving…"
+              onPress={() => void save()}
+            />
+          </Card>
         ) : null}
       </ScrollView>
     </KeyboardAvoidingView>
@@ -312,35 +316,35 @@ export default function AddScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, paddingBottom: 32, gap: 12 },
-  choice: { borderRadius: 12, padding: 16, gap: 4 },
+  content: { padding: 16, gap: 12 },
+  pressed: { opacity: 0.8 },
+  choice: { flexDirection: "row", alignItems: "center", gap: 12 },
+  choiceIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  choiceText: { flex: 1, gap: 4 },
   choiceTitle: { fontSize: 17, fontWeight: "600" },
   choiceHint: { fontSize: 14 },
-  form: { borderRadius: 12, padding: 16, gap: 6 },
-  fieldGroup: { gap: 6 },
-  fieldLabel: { fontSize: 13, marginTop: 8 },
-  input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-  },
-  error: { fontSize: 13 },
-  advancedToggle: { fontSize: 15, marginTop: 10 },
-  advanced: { gap: 6 },
+  form: { gap: 12 },
+  fieldGroup: { gap: 8 },
+  fieldLabel: { fontSize: 14 },
+  error: { fontSize: 14 },
+  advancedToggle: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
+  advancedToggleText: { fontSize: 16, fontWeight: "600" },
+  advanced: { gap: 12 },
   segmentRow: { flexDirection: "row", gap: 8 },
   segment: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  saveButton: {
-    borderRadius: 10,
-    paddingVertical: 12,
+    flex: 1,
+    minHeight: 44,
+    borderWidth: 1,
+    borderRadius: 12,
     alignItems: "center",
-    marginTop: 14,
+    justifyContent: "center",
+    paddingHorizontal: 8,
   },
-  saveButtonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
+  segmentText: { fontSize: 16 },
 });

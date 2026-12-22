@@ -1,20 +1,29 @@
 import * as LocalAuthentication from "expo-local-authentication";
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from "expo-router";
 import * as ScreenCapture from "expo-screen-capture";
+import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
+  Image,
   Keyboard,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   View,
   useColorScheme,
   type AppStateStatus,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useColors } from "@/components/use-colors";
+import { Button } from "@/components/button";
+import { Icon } from "@/components/icon";
+import {
+  lockBackground,
+  lockButton,
+  lockButtonText,
+  lockText,
+} from "@/components/use-colors";
 import {
   onLockSettingChanged,
   readLockSetting,
@@ -42,7 +51,8 @@ function authErrorMessage(error: string): string {
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
-  const colors = useColors();
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
   const [settingLoaded, setSettingLoaded] = useState(false);
   const [locked, setLocked] = useState(false);
   const [appState, setAppState] = useState<AppStateStatus>(
@@ -184,13 +194,14 @@ export default function RootLayout() {
 
   return (
     <View style={styles.root}>
+      <StatusBar style={covered || pathname === "/scan" ? "light" : "auto"} />
       <View
         style={styles.root}
         accessibilityElementsHidden={covered}
         importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
       >
         <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-          <Stack>
+          <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" options={{ title: "Keyring" }} />
             <Stack.Screen name="add" options={{ title: "Add account" }} />
             <Stack.Screen name="scan" options={{ title: "Scan QR code" }} />
@@ -202,38 +213,51 @@ export default function RootLayout() {
       </View>
       {covered ? (
         <View
-          style={[styles.cover, { backgroundColor: colors.background }]}
+          style={[styles.cover, { backgroundColor: lockBackground }]}
           accessibilityViewIsModal={true}
         >
           {showLockUI ? (
-            <View style={styles.lockContent}>
-              <Text style={[styles.lockTitle, { color: colors.text }]}>Keyring is locked</Text>
-              {noPasscode ? (
-                <Text style={[styles.lockMessage, { color: colors.muted }]}>
-                  Set a device passcode in the Settings app, then come back to unlock Keyring.
-                </Text>
-              ) : (
-                <Text style={[styles.lockMessage, { color: colors.muted }]}>
-                  Authenticate to see your codes.
-                </Text>
-              )}
-              {authError ? (
-                <Text style={[styles.lockError, { color: colors.danger }]}>{authError}</Text>
-              ) : null}
+            <>
+              <View style={styles.lockContent}>
+                <Image
+                  source={require("../assets/images/splash-icon.png")}
+                  style={styles.lockKey}
+                  resizeMode="contain"
+                  accessibilityElementsHidden={true}
+                  importantForAccessibility="no-hide-descendants"
+                />
+                <Text style={[styles.lockTitle, { color: lockText }]}>Keyring is locked</Text>
+                {noPasscode ? (
+                  <Text style={[styles.lockMessage, { color: lockText }]}>
+                    Set a device passcode in the Settings app, then come back to unlock Keyring.
+                  </Text>
+                ) : (
+                  <Text style={[styles.lockMessage, { color: lockText }]}>
+                    Authenticate to see your codes.
+                  </Text>
+                )}
+                {authError ? (
+                  <View style={styles.lockErrorRow}>
+                    <Icon name="error" color={lockText} />
+                    <Text style={[styles.lockError, { color: lockText }]}>{authError}</Text>
+                  </View>
+                ) : null}
+              </View>
               {noPasscode ? null : (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Unlock Keyring"
-                  style={[styles.unlockButton, { backgroundColor: colors.accent }]}
-                  onPress={() => {
-                    setAuthError(null);
-                    void authenticate();
-                  }}
-                >
-                  <Text style={styles.unlockButtonText}>Unlock</Text>
-                </Pressable>
+                <View style={[styles.unlockWrap, { bottom: insets.bottom + 16 }]}>
+                  <Button
+                    label="Unlock"
+                    accessibilityLabel="Unlock Keyring"
+                    background={lockButton}
+                    foreground={lockButtonText}
+                    onPress={() => {
+                      setAuthError(null);
+                      void authenticate();
+                    }}
+                  />
+                </View>
               )}
-            </View>
+            </>
           ) : null}
         </View>
       ) : null}
@@ -249,19 +273,18 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
+  },
+  lockContent: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
+    gap: 12,
     padding: 24,
   },
-  lockContent: { alignItems: "center", gap: 12 },
+  lockKey: { width: 96, height: 96 },
   lockTitle: { fontSize: 22, fontWeight: "700" },
   lockMessage: { fontSize: 15, textAlign: "center" },
-  lockError: { fontSize: 14, textAlign: "center" },
-  unlockButton: {
-    borderRadius: 12,
-    paddingHorizontal: 32,
-    paddingVertical: 12,
-    marginTop: 8,
-  },
-  unlockButtonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
+  lockErrorRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  lockError: { fontSize: 14, textAlign: "center", flexShrink: 1 },
+  unlockWrap: { position: "absolute", left: 16, right: 16 },
 });

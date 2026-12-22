@@ -1,18 +1,29 @@
 import * as Clipboard from "expo-clipboard";
-import { Link, router, Stack, useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
+  BackHandler,
   FlatList,
+  Keyboard,
   Platform,
   Pressable,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
+  type ViewInstance,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useColors } from "@/components/use-colors";
+import { Button } from "@/components/button";
+import { Card } from "@/components/card";
+import { CountdownRing } from "@/components/countdown-ring";
+import { Icon } from "@/components/icon";
+import { ScreenHeader } from "@/components/screen-header";
+import { scrim, useColors } from "@/components/use-colors";
 import { listAccounts, reorder } from "@/storage";
 import { generateCode, secondsRemaining } from "@/totp";
 import type { Account } from "@/types";
@@ -28,8 +39,20 @@ function unreadableMessage(count: number): string {
     : `${count} accounts couldn't be read.`;
 }
 
+type Menu = { id: string; index: number; top: number; left: number; width: number };
+
+const MENU_ROW = 48;
+
 export default function AccountListScreen() {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
+  const window = useWindowDimensions();
+  const windowRef = useRef(window);
+  const insetsRef = useRef(insets);
+  useEffect(() => {
+    windowRef.current = window;
+    insetsRef.current = insets;
+  }, [window, insets]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [unreadable, setUnreadable] = useState(0);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
@@ -37,10 +60,12 @@ export default function AccountListScreen() {
   const [copied, setCopied] = useState(false);
   const [query, setQuery] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
   const orderRef = useRef<string[]>([]);
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const pendingSavesRef = useRef(0);
   const moveGenerationRef = useRef(0);
+  const tagRefs = useRef<Record<string, ViewInstance | null>>({});
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -52,6 +77,22 @@ export default function AccountListScreen() {
     const timer = setTimeout(() => setCopied(false), 1200);
     return () => clearTimeout(timer);
   }, [copied]);
+
+  useEffect(() => {
+    if (!menu) return;
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      setMenu(null);
+      return true;
+    });
+    return () => subscription.remove();
+  }, [menu]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state !== "active") setMenu(null);
+    });
+    return () => subscription.remove();
+  }, []);
 
   const load = useCallback(() => {
     listAccounts()
@@ -135,124 +176,157 @@ export default function AccountListScreen() {
       )
     : accounts;
 
+  function openMenu(account: Account, index: number) {
+    Keyboard.dismiss();
+    const node = tagRefs.current[account.id];
+    if (!node) return;
+    // Wait for the keyboard to finish dismissing before measuring.
+    setTimeout(() => {
+      node.measureInWindow((x, y, width, height) => {
+        const rows = searching ? 2 : 4;
+        const menuHeight = rows * MENU_ROW + (rows - 1);
+        const safe = insetsRef.current;
+        const win = windowRef.current;
+        const bottomLimit = win.height - safe.bottom - 8;
+        const topLimit = safe.top + 8;
+        let top = y + height + 8;
+        if (top + menuHeight > bottomLimit) top = y - 8 - menuHeight;
+        top = Math.min(Math.max(top, topLimit), Math.max(topLimit, bottomLimit - menuHeight));
+        setMenu({ id: account.id, index, top, left: x, width });
+      });
+    }, 300);
+  }
+
+  const menuAccount = menu ? accounts.find((account) => account.id === menu.id) : undefined;
+  const menuRows: {
+    key: "copy" | "edit" | "up" | "down";
+    label: string;
+    icon: "copy" | "edit" | "moveUp" | "moveDown";
+  }[] = [
+    { key: "copy", label: "Copy code", icon: "copy" },
+    { key: "edit", label: "Edit", icon: "edit" },
+    ...(searching
+      ? []
+      : [
+          { key: "up" as const, label: "Move up", icon: "moveUp" as const },
+          { key: "down" as const, label: "Move down", icon: "moveDown" as const },
+        ]),
+  ];
+
+  function runMenuRow(key: "edit" | "up" | "down", account: Account) {
+    if (key === "edit") router.push(`/account/${account.id}`);
+    else if (key === "up") moveAccount(account.id, -1);
+    else moveAccount(account.id, 1);
+  }
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <Stack.Screen
-        options={{
-          headerRight: () => (
-            <View style={styles.headerButtons}>
-              <Link href="/add" asChild>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Add account"
-                  style={styles.headerButton}
-                >
-                  <Text style={{ color: colors.accent, fontSize: 24 }}>+</Text>
-                </Pressable>
-              </Link>
-              <Link href="/settings" asChild>
-                <Pressable accessibilityRole="button" style={styles.headerButton}>
-                  <Text style={{ color: colors.accent, fontSize: 17 }}>Settings</Text>
-                </Pressable>
-              </Link>
-            </View>
-          ),
-        }}
-      />
-      {loadState === "loading" ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.accent} />
-        </View>
-      ) : loadState === "error" ? (
-        <View style={styles.center}>
-          <Text style={[styles.emptyText, { color: colors.text }]}>
-            Couldn&apos;t read your accounts.
-          </Text>
-          <Pressable
-            style={[styles.addButton, { backgroundColor: colors.accent }]}
-            onPress={() => {
-              setLoadState("loading");
-              load();
-            }}
-          >
-            <Text style={styles.addButtonText}>Retry</Text>
-          </Pressable>
-        </View>
-      ) : accounts.length === 0 ? (
-        <View style={styles.center}>
-          {unreadable > 0 ? (
-            <Text style={[styles.warning, { color: colors.danger }]}>
-              {unreadableMessage(unreadable)}
+      <View
+        style={styles.screen}
+        accessibilityElementsHidden={menu !== null}
+        importantForAccessibility={menu !== null ? "no-hide-descendants" : "auto"}
+      >
+        <ScreenHeader title="Keyring" home />
+        {loadState === "loading" ? (
+          <View style={styles.center}>
+            <ActivityIndicator color={colors.accent} />
+          </View>
+        ) : loadState === "error" ? (
+          <View style={styles.center}>
+            <Text style={[styles.emptyText, { color: colors.text }]}>
+              Couldn&apos;t read your accounts.
             </Text>
-          ) : (
-            <Text style={[styles.emptyText, { color: colors.muted }]}>
-              No accounts yet
-            </Text>
-          )}
-          <Link href="/add" asChild>
-            <Pressable
-              style={StyleSheet.flatten([
-                styles.addButton,
-                { backgroundColor: colors.accent },
-              ])}
-            >
-              <Text style={styles.addButtonText}>Add account</Text>
-            </Pressable>
-          </Link>
-        </View>
-      ) : (
-        <FlatList
-          data={visible}
-          keyExtractor={(account) => account.id}
-          contentInsetAdjustmentBehavior="automatic"
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.list}
-          ListHeaderComponent={
-            <View style={styles.listHeader}>
-              <TextInput
-                style={[
-                  styles.search,
-                  {
-                    backgroundColor: colors.card,
-                    color: colors.text,
-                    borderColor: colors.border,
-                  },
-                ]}
-                value={query}
-                onChangeText={setQuery}
-                placeholder="Search by issuer or label"
-                placeholderTextColor={colors.muted}
-                autoCapitalize="none"
-                autoCorrect={false}
-                clearButtonMode="while-editing"
-                accessibilityLabel="Search accounts"
+            <View style={styles.stateButton}>
+              <Button
+                label="Retry"
+                onPress={() => {
+                  setLoadState("loading");
+                  load();
+                }}
               />
-              {unreadable > 0 ? (
-                <Text style={[styles.warning, { color: colors.danger }]}>
-                  {unreadableMessage(unreadable)}
-                </Text>
-              ) : null}
-              {actionError ? (
-                <Text style={[styles.warning, { color: colors.danger }]}>
-                  {actionError}
-                </Text>
-              ) : null}
             </View>
-          }
-          ListEmptyComponent={
-            <View style={styles.noMatch}>
-              <Text style={[styles.noMatchText, { color: colors.muted }]}>
-                No matching accounts
+          </View>
+        ) : accounts.length === 0 ? (
+          <View style={styles.center}>
+            {unreadable > 0 ? (
+              <Text style={[styles.warning, { color: colors.danger }]}>
+                {unreadableMessage(unreadable)}
               </Text>
+            ) : (
+              <Text style={[styles.emptyText, { color: colors.muted }]}>No accounts yet</Text>
+            )}
+            <View style={styles.stateButton}>
+              <Button label="Add account" icon="add" onPress={() => router.push("/add")} />
             </View>
-          }
-          renderItem={({ item, index }) => {
-            const remaining = secondsRemaining(item.period, now);
-            const name = item.issuer || item.label;
-            const code = generateCode(item, now);
-            return (
-              <View style={[styles.row, { backgroundColor: colors.card }]}>
+          </View>
+        ) : (
+          <FlatList
+            data={visible}
+            keyExtractor={(account) => account.id}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[
+              styles.list,
+              { paddingBottom: insets.bottom + 16 },
+            ]}
+            ListHeaderComponent={
+              <View style={styles.listHeader}>
+                <View style={[styles.search, { backgroundColor: colors.card }]}>
+                  <Icon name="search" color={colors.muted} />
+                  <TextInput
+                    style={[styles.searchInput, { color: colors.text }]}
+                    value={query}
+                    onChangeText={setQuery}
+                    placeholder="Search accounts"
+                    placeholderTextColor={colors.muted}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    accessibilityLabel="Search accounts"
+                  />
+                  {query ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear search"
+                      style={styles.clearButton}
+                      onPress={() => setQuery("")}
+                    >
+                      <Icon name="clear" color={colors.muted} />
+                    </Pressable>
+                  ) : null}
+                </View>
+                {unreadable > 0 ? (
+                  <Text style={[styles.warning, { color: colors.danger }]}>
+                    {unreadableMessage(unreadable)}
+                  </Text>
+                ) : null}
+                {actionError ? (
+                  <Text style={[styles.warning, { color: colors.danger }]}>{actionError}</Text>
+                ) : null}
+              </View>
+            }
+            ListEmptyComponent={
+              <View style={styles.noMatch}>
+                <Text style={[styles.noMatchText, { color: colors.muted }]}>
+                  No matching accounts
+                </Text>
+              </View>
+            }
+            ListFooterComponent={
+              searching || accounts.length === 0 ? undefined : (
+                <Text style={[styles.hint, { color: colors.muted }]}>
+                  Press and hold an account to edit or move it.
+                </Text>
+              )
+            }
+            renderItem={({ item, index }) => {
+              const remaining = secondsRemaining(item.period, now);
+              const name = item.issuer || item.label;
+              const code = generateCode(item, now);
+              const selected = menu?.id === item.id;
+              return (
                 <Pressable
+                  ref={(node) => {
+                    tagRefs.current[item.id] = node;
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel={
                     item.issuer
@@ -260,94 +334,115 @@ export default function AccountListScreen() {
                       : `Copy code for ${item.label}`
                   }
                   accessibilityValue={{ text: code }}
-                  onPress={() => copyCode(item, Date.now())}
-                  style={styles.copyArea}
+                  accessibilityActions={[
+                    { name: "edit", label: "Edit" },
+                    ...(searching || index === 0
+                      ? []
+                      : [{ name: "moveup", label: "Move up" }]),
+                    ...(searching || index === accounts.length - 1
+                      ? []
+                      : [{ name: "movedown", label: "Move down" }]),
+                  ]}
+                  onAccessibilityAction={(event) => {
+                    if (event.nativeEvent.actionName === "edit") {
+                      router.push(`/account/${item.id}`);
+                    } else if (event.nativeEvent.actionName === "moveup") {
+                      moveAccount(item.id, -1);
+                    } else if (event.nativeEvent.actionName === "movedown") {
+                      moveAccount(item.id, 1);
+                    }
+                  }}
+                  onPress={() => void copyCode(item, Date.now())}
+                  onLongPress={() => openMenu(item, index)}
+                  delayLongPress={400}
+                  style={({ pressed }) => [
+                    styles.tag,
+                    {
+                      backgroundColor: colors.card,
+                      borderColor: selected ? colors.accent : "transparent",
+                    },
+                    pressed && styles.pressed,
+                  ]}
                 >
-                  <View style={styles.rowTop}>
-                    <View style={styles.rowLabels}>
-                      <Text style={[styles.issuer, { color: colors.text }]} numberOfLines={1}>
-                        {name}
+                  <CountdownRing
+                    remaining={remaining}
+                    period={item.period}
+                    track={colors.soft}
+                    progress={colors.accent}
+                    hole={colors.background}
+                  />
+                  <View style={styles.tagText}>
+                    <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+                      {name}
+                    </Text>
+                    {item.issuer ? (
+                      <Text style={[styles.label, { color: colors.muted }]} numberOfLines={1}>
+                        {item.label}
                       </Text>
-                      {item.issuer ? (
-                        <Text style={[styles.label, { color: colors.muted }]} numberOfLines={1}>
-                          {item.label}
-                        </Text>
-                      ) : null}
-                    </View>
-                    <Text style={[styles.code, { color: colors.accent }]}>
+                    ) : null}
+                    <Text
+                      style={[styles.code, { color: colors.text }]}
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                    >
                       {splitCode(code)}
                     </Text>
                   </View>
-                  <View style={[styles.barTrack, { backgroundColor: colors.border }]}>
-                    <View
-                      style={[
-                        styles.barFill,
-                        {
-                          backgroundColor: colors.accent,
-                          width: `${(remaining / item.period) * 100}%`,
-                        },
-                      ]}
-                    />
-                  </View>
                 </Pressable>
-                <View style={styles.rowControls}>
+              );
+            }}
+          />
+        )}
+      </View>
+      {menu && menuAccount ? (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close menu"
+            style={[styles.backdrop, { backgroundColor: scrim }]}
+            onPress={() => setMenu(null)}
+          />
+          <Card
+            style={[styles.menu, { top: menu.top, left: menu.left, width: menu.width }]}
+            accessibilityViewIsModal={true}
+          >
+            {menuRows.map((row, rowIndex) => {
+              const disabled =
+                row.key === "up"
+                  ? menu.index === 0
+                  : row.key === "down"
+                    ? menu.index === accounts.length - 1
+                    : false;
+              return (
+                <View key={row.key}>
+                  {rowIndex > 0 ? (
+                    <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                  ) : null}
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Edit ${name}`}
-                    style={styles.controlButton}
-                    onPress={() => router.push(`/account/${item.id}`)}
+                    accessibilityLabel={row.label}
+                    accessibilityState={{ disabled }}
+                    disabled={disabled}
+                    onPress={() => {
+                      setMenu(null);
+                      if (row.key === "copy") void copyCode(menuAccount, Date.now());
+                      else runMenuRow(row.key, menuAccount);
+                    }}
+                    style={({ pressed }) => [
+                      styles.menuRow,
+                      pressed && styles.pressed,
+                      disabled && styles.disabledRow,
+                    ]}
                   >
-                    <Text style={[styles.controlText, { color: colors.accent }]}>Edit</Text>
+                    <Text style={[styles.menuLabel, { color: colors.text }]}>{row.label}</Text>
+                    <Icon name={row.icon} color={colors.muted} />
                   </Pressable>
-                  {searching ? null : (
-                    <View style={styles.reorderButtons}>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Move ${name} up`}
-                        accessibilityState={{ disabled: index === 0 }}
-                        style={styles.controlButton}
-                        disabled={index === 0}
-                        onPress={() => moveAccount(item.id, -1)}
-                      >
-                        <Text
-                          style={[
-                            styles.arrow,
-                            { color: index === 0 ? colors.border : colors.accent },
-                          ]}
-                        >
-                          ↑
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`Move ${name} down`}
-                        accessibilityState={{ disabled: index === accounts.length - 1 }}
-                        style={styles.controlButton}
-                        disabled={index === accounts.length - 1}
-                        onPress={() => moveAccount(item.id, 1)}
-                      >
-                        <Text
-                          style={[
-                            styles.arrow,
-                            {
-                              color:
-                                index === accounts.length - 1
-                                  ? colors.border
-                                  : colors.accent,
-                            },
-                          ]}
-                        >
-                          ↓
-                        </Text>
-                      </Pressable>
-                    </View>
-                  )}
                 </View>
-              </View>
-            );
-          }}
-        />
-      )}
+              );
+            })}
+          </Card>
+        </>
+      ) : null}
       {copied ? (
         <View style={[styles.toast, { backgroundColor: colors.text }]}>
           <Text style={{ color: colors.background, fontSize: 15 }}>Copied</Text>
@@ -359,66 +454,60 @@ export default function AccountListScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  headerButtons: { flexDirection: "row", alignItems: "center", gap: 8 },
-  headerButton: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  list: { padding: 16, gap: 12 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 16 },
+  stateButton: { alignSelf: "stretch" },
+  emptyText: { fontSize: 17, textAlign: "center" },
+  warning: { fontSize: 14 },
+  list: { paddingHorizontal: 16, gap: 12 },
   listHeader: { gap: 12 },
   search: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-  },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
-  emptyText: { fontSize: 17 },
-  warning: { fontSize: 14 },
-  noMatch: { paddingVertical: 48, alignItems: "center" },
-  noMatchText: { fontSize: 15 },
-  addButton: {
-    paddingHorizontal: 24,
-    paddingVertical: 12,
     borderRadius: 12,
-  },
-  addButtonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
-  row: { borderRadius: 12, padding: 14, gap: 10 },
-  copyArea: { gap: 10 },
-  rowTop: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
+    gap: 8,
+    paddingHorizontal: 12,
+    minHeight: 48,
   },
-  rowLabels: { flexShrink: 1, gap: 2 },
-  issuer: { fontSize: 17, fontWeight: "700" },
+  searchInput: { flex: 1, minHeight: 48, fontSize: 16, paddingVertical: 0 },
+  clearButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  noMatch: { paddingVertical: 48, alignItems: "center" },
+  noMatchText: { fontSize: 15 },
+  hint: { fontSize: 14, textAlign: "center" },
+  tag: {
+    minHeight: 96,
+    borderWidth: 2,
+    borderRadius: 16,
+    borderTopLeftRadius: 48,
+    borderBottomLeftRadius: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingLeft: 16,
+    paddingRight: 16,
+    paddingVertical: 12,
+  },
+  tagText: { flex: 1, gap: 2 },
+  name: { fontSize: 17, fontWeight: "600" },
   label: { fontSize: 14 },
   code: {
-    fontSize: 28,
+    fontSize: 30,
     fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }),
     fontWeight: "600",
   },
-  barTrack: { height: 4, borderRadius: 2, overflow: "hidden" },
-  barFill: { height: 4, borderRadius: 2 },
-  rowControls: {
+  pressed: { opacity: 0.8 },
+  backdrop: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0 },
+  menu: { position: "absolute", padding: 0, overflow: "hidden" },
+  menuRow: {
+    minHeight: MENU_ROW,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    paddingHorizontal: 16,
+    gap: 12,
   },
-  reorderButtons: { flexDirection: "row", gap: 8 },
-  controlButton: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-  },
-  controlText: { fontSize: 15, fontWeight: "600" },
-  arrow: { fontSize: 20, fontWeight: "600" },
+  menuLabel: { fontSize: 16 },
+  divider: { height: 1 },
+  disabledRow: { opacity: 0.4 },
   toast: {
     position: "absolute",
     bottom: 40,

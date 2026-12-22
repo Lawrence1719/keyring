@@ -10,12 +10,17 @@ import {
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Card } from "@/components/card";
+import { Icon } from "@/components/icon";
+import { ScreenHeader } from "@/components/screen-header";
 import { useColors } from "@/components/use-colors";
 import { readLockSetting, writeLockSetting, type LockSetting } from "@/lock";
 
 export default function SettingsScreen() {
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const [setting, setSetting] = useState<LockSetting | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [securityLevel, setSecurityLevel] =
@@ -70,69 +75,88 @@ export default function SettingsScreen() {
     }
   }
 
-  if (!loaded) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.accent} />
-      </View>
-    );
-  }
-
   return (
-    <ScrollView
-      style={[styles.screen, { backgroundColor: colors.background }]}
-      contentContainerStyle={styles.content}
-      contentInsetAdjustmentBehavior="automatic"
-    >
-      <View style={[styles.card, { backgroundColor: colors.card }]}>
-        <View style={styles.row}>
-          <Text style={[styles.rowLabel, { color: colors.text }]}>
-            Require Face ID / fingerprint
-          </Text>
-          <Switch
-            value={lockOn}
-            onValueChange={(next) => void toggle(next)}
-            disabled={busy || securityLevel === null || (noPasscode && !lockOn)}
-            accessibilityLabel="Require Face ID or fingerprint"
-            trackColor={{ true: colors.accent }}
-          />
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <ScreenHeader title="Settings" />
+      {!loaded ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.accent} />
         </View>
-        {lockOn ? (
-          <Text style={[styles.hint, { color: colors.muted }]}>
-            Keyring locks when it starts and after more than 30 seconds in the background.
-          </Text>
-        ) : null}
-        {noPasscode && !lockOn ? (
-          <Text style={[styles.hint, { color: colors.muted }]}>
-            This device has no passcode or biometrics set up, so app lock can&apos;t be turned
-            on. Add one in the Settings app first.
-          </Text>
-        ) : null}
-        {error ? <Text style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
-      </View>
-      <Pressable
-        accessibilityRole="button"
-        style={[styles.card, { backgroundColor: colors.card }]}
-        onPress={() => router.push("/backup")}
-      >
-        <Text style={[styles.rowLabel, { color: colors.accent }]}>Backup &amp; restore</Text>
-      </Pressable>
-    </ScrollView>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 16 }]}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Card style={styles.card}>
+            <View style={styles.row}>
+              <Icon name="lock" color={colors.muted} />
+              <Text style={[styles.rowLabel, { color: colors.text }]}>
+                Require Face ID or fingerprint
+              </Text>
+              <Switch
+                value={lockOn}
+                onValueChange={(next) => void toggle(next)}
+                disabled={busy || securityLevel === null || (noPasscode && !lockOn)}
+                accessibilityLabel="Require Face ID or fingerprint"
+                trackColor={{ true: colors.accent }}
+              />
+            </View>
+            {lockOn || (noPasscode && !lockOn) || error ? (
+              <View style={styles.rowNotes}>
+                {lockOn ? (
+                  <Text style={[styles.hint, { color: colors.muted }]}>
+                    Keyring locks when it starts and after more than 30 seconds in the
+                    background.
+                  </Text>
+                ) : null}
+                {noPasscode && !lockOn ? (
+                  <Text style={[styles.hint, { color: colors.muted }]}>
+                    This device has no passcode or biometrics set up, so app lock can&apos;t
+                    be turned on. Add one in the Settings app first.
+                  </Text>
+                ) : null}
+                {error ? (
+                  <Text style={[styles.error, { color: colors.danger }]}>{error}</Text>
+                ) : null}
+              </View>
+            ) : null}
+            <View style={[styles.divider, { backgroundColor: colors.border }]} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Backup and restore"
+              onPress={() => router.push("/backup")}
+              style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+            >
+              <Icon name="backup" color={colors.muted} />
+              <Text style={[styles.rowLabel, { color: colors.text }]}>
+                Backup and restore
+              </Text>
+              <Icon name="chevron" color={colors.muted} />
+            </Pressable>
+          </Card>
+        </ScrollView>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, paddingBottom: 32, gap: 12 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  card: { borderRadius: 12, padding: 16, gap: 10 },
+  content: { padding: 16, gap: 12 },
+  card: { padding: 0, overflow: "hidden" },
   row: {
+    minHeight: 56,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     gap: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
   },
-  rowLabel: { fontSize: 17, flexShrink: 1 },
-  hint: { fontSize: 13 },
-  error: { fontSize: 13 },
+  rowLabel: { fontSize: 16, flex: 1 },
+  rowNotes: { paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
+  hint: { fontSize: 14 },
+  error: { fontSize: 14 },
+  divider: { height: 1 },
+  pressed: { opacity: 0.8 },
 });

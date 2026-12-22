@@ -13,6 +13,7 @@ export function Button({
   disabled = false,
   background,
   foreground,
+  accessibilityLabel,
 }: {
   label: string;
   onPress: () => void;
@@ -23,6 +24,7 @@ export function Button({
   disabled?: boolean;
   background?: string;
   foreground?: string;
+  accessibilityLabel?: string;
 }) {
   const colors = useColors();
   const palette =
@@ -37,6 +39,7 @@ export function Button({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: inactive, busy }}
       disabled={inactive}
       onPress={onPress}

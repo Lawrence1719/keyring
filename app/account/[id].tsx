@@ -4,14 +4,17 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { Button } from "@/components/button";
+import { Card } from "@/components/card";
+import { ScreenHeader } from "@/components/screen-header";
+import { TextField } from "@/components/text-field";
 import { useColors } from "@/components/use-colors";
 import { isLocked } from "@/lock";
 import { deleteAccount, getAccount, updateAccount } from "@/storage";
@@ -20,6 +23,7 @@ import type { Account } from "@/types";
 export default function AccountScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
+  const insets = useSafeAreaInsets();
   const [account, setAccount] = useState<Account | null>(null);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "missing">("loading");
   const [issuer, setIssuer] = useState("");
@@ -90,123 +94,83 @@ export default function AccountScreen() {
     ]);
   }
 
-  if (loadState === "loading") {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.accent} />
-      </View>
-    );
-  }
-
-  if (loadState === "missing" || !account) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <Text style={[styles.message, { color: colors.text }]}>
-          Couldn&apos;t load this account.
-        </Text>
-      </View>
-    );
-  }
-
-  const inputStyle = [
-    styles.input,
-    { backgroundColor: colors.card, color: colors.text, borderColor: colors.border },
-  ];
-
   return (
     <KeyboardAvoidingView
       style={[styles.screen, { backgroundColor: colors.background }]}
       behavior="padding"
     >
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        contentInsetAdjustmentBehavior="automatic"
-      >
-        <View style={[styles.card, { backgroundColor: colors.card }]}>
-          <Text style={[styles.fieldLabel, { color: colors.muted }]}>Issuer</Text>
-          <TextInput
-            style={inputStyle}
-            value={issuer}
-            onChangeText={setIssuer}
-            placeholder="e.g. GitHub (optional)"
-            placeholderTextColor={colors.muted}
-          />
-
-          <Text style={[styles.fieldLabel, { color: colors.muted }]}>Label</Text>
-          <TextInput
-            style={inputStyle}
-            value={label}
-            onChangeText={setLabel}
-            placeholder="e.g. name@example.com"
-            placeholderTextColor={colors.muted}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          {labelError ? (
-            <Text style={[styles.error, { color: colors.danger }]}>{labelError}</Text>
-          ) : null}
-
-          <Text style={[styles.hint, { color: colors.muted }]}>
-            The secret key can&apos;t be viewed or changed here.
-          </Text>
-
-          {actionError ? (
-            <Text style={[styles.error, { color: colors.danger }]}>{actionError}</Text>
-          ) : null}
-
-          <Pressable
-            accessibilityRole="button"
-            style={[styles.saveButton, { backgroundColor: colors.accent }]}
-            onPress={save}
-            disabled={saving || deleting}
-          >
-            <Text style={styles.saveButtonText}>{saving ? "Saving…" : "Save changes"}</Text>
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            style={[styles.deleteButton, { backgroundColor: colors.danger }]}
-            onPress={confirmDelete}
-            disabled={saving || deleting}
-          >
-            <Text style={styles.saveButtonText}>
-              {deleting ? "Deleting…" : "Delete account"}
-            </Text>
-          </Pressable>
+      <ScreenHeader title="Account" />
+      {loadState === "loading" ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.accent} />
         </View>
-      </ScrollView>
+      ) : loadState === "missing" || !account ? (
+        <View style={styles.center}>
+          <Text style={[styles.message, { color: colors.text }]}>
+            Couldn&apos;t load this account.
+          </Text>
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: insets.bottom + 16 },
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
+          <Card style={styles.card}>
+            <TextField
+              label="Issuer"
+              value={issuer}
+              onChangeText={setIssuer}
+              placeholder="e.g. GitHub (optional)"
+            />
+            <TextField
+              label="Label"
+              value={label}
+              onChangeText={setLabel}
+              placeholder="e.g. name@example.com"
+              autoCapitalize="none"
+              autoCorrect={false}
+              error={labelError}
+            />
+            <Text style={[styles.hint, { color: colors.muted }]}>
+              The secret key can&apos;t be viewed or changed here.
+            </Text>
+            {actionError ? (
+              <Text style={[styles.error, { color: colors.danger }]}>{actionError}</Text>
+            ) : null}
+          </Card>
+          <Button
+            label="Save changes"
+            busy={saving}
+            busyLabel="Saving…"
+            disabled={deleting}
+            onPress={() => void save()}
+          />
+          <View style={styles.spacer} />
+          <Button
+            label="Delete account"
+            variant="danger"
+            icon="delete"
+            busy={deleting}
+            busyLabel="Deleting…"
+            disabled={saving}
+            onPress={confirmDelete}
+          />
+        </ScrollView>
+      )}
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 16 },
   message: { fontSize: 17, textAlign: "center" },
-  content: { padding: 16, paddingBottom: 32 },
-  card: { borderRadius: 12, padding: 16, gap: 6 },
-  fieldLabel: { fontSize: 13, marginTop: 8 },
-  input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-  },
-  hint: { fontSize: 13, marginTop: 10 },
-  error: { fontSize: 13 },
-  saveButton: {
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: "center",
-    marginTop: 14,
-  },
-  deleteButton: {
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: "center",
-    marginTop: 10,
-  },
-  saveButtonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
+  content: { flexGrow: 1, padding: 16, gap: 12 },
+  card: { gap: 12 },
+  hint: { fontSize: 14 },
+  error: { fontSize: 14 },
+  spacer: { flex: 1, minHeight: 32 },
 });

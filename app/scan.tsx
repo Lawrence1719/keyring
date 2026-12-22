@@ -5,20 +5,30 @@ import {
 } from "expo-camera";
 import * as Linking from "expo-linking";
 import { router, useFocusEffect } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   ActivityIndicator,
   AppState,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useColors } from "@/components/use-colors";
+import { Button } from "@/components/button";
+import { Card } from "@/components/card";
+import { ScreenHeader } from "@/components/screen-header";
+import {
+  scanBackground,
+  scanButton,
+  scanDanger,
+  scanFrame,
+  scanMuted,
+  scanScrim,
+  scanText,
+} from "@/components/use-colors";
 import { addAccount } from "@/storage";
 import { parseOtpauthUri } from "@/totp";
 import type { Account } from "@/types";
@@ -26,8 +36,7 @@ import type { Account } from "@/types";
 type PendingAccount = Omit<Account, "id" | "createdAt">;
 
 export default function ScanScreen() {
-  const colors = useColors();
-  const headerHeight = useHeaderHeight();
+  const insets = useSafeAreaInsets();
   const [permission, requestPermission, getPermission] = useCameraPermissions();
   const [cameraAvailable, setCameraAvailable] = useState<boolean | null>(
     Platform.OS === "web" ? null : true,
@@ -100,178 +109,183 @@ export default function ScanScreen() {
     }
   }
 
-  if (!permission || cameraAvailable === null) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <ActivityIndicator color={colors.accent} />
-      </View>
-    );
+  function enterManually() {
+    router.dismissTo({ pathname: "/add", params: { manual: "1" } });
   }
 
-  if (!cameraAvailable || cameraFailed) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <Text style={[styles.message, { color: colors.text }]}>
+  let body: ReactNode;
+  if (!permission || cameraAvailable === null) {
+    body = (
+      <View style={styles.center}>
+        <ActivityIndicator color={scanFrame} />
+      </View>
+    );
+  } else if (!cameraAvailable || cameraFailed) {
+    body = (
+      <View style={styles.center}>
+        <Text style={styles.message}>
           {cameraFailed
             ? "Couldn't start the camera."
             : "No camera is available on this device."}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          style={[styles.button, { backgroundColor: colors.accent }]}
-          onPress={() => router.dismissTo({ pathname: "/add", params: { manual: "1" } })}
-        >
-          <Text style={styles.buttonText}>Enter key manually</Text>
-        </Pressable>
+        <Button
+          label="Enter key manually"
+          background={scanButton}
+          foreground={scanText}
+          onPress={enterManually}
+        />
       </View>
     );
-  }
-
-  if (!permission.granted) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.background }]}>
-        <Text style={[styles.message, { color: colors.text }]}>
+  } else if (!permission.granted) {
+    body = (
+      <View style={styles.center}>
+        <Text style={styles.message}>
           Keyring needs the camera to scan setup QR codes. Nothing is recorded
           or sent anywhere.
         </Text>
         {permission.canAskAgain ? (
-          <Pressable
-            accessibilityRole="button"
-            style={[styles.button, { backgroundColor: colors.accent }]}
+          <Button
+            label="Allow camera"
+            background={scanButton}
+            foreground={scanText}
             onPress={requestPermission}
-          >
-            <Text style={styles.buttonText}>Allow camera</Text>
-          </Pressable>
+          />
         ) : (
-          <Pressable
-            accessibilityRole="button"
-            style={[styles.button, { backgroundColor: colors.accent }]}
+          <Button
+            label="Open Settings"
+            background={scanButton}
+            foreground={scanText}
             onPress={() => Linking.openSettings()}
-          >
-            <Text style={styles.buttonText}>Open Settings</Text>
-          </Pressable>
+          />
         )}
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.dismissTo({ pathname: "/add", params: { manual: "1" } })}
-        >
-          <Text style={[styles.link, { color: colors.accent }]}>
-            Enter key manually instead
-          </Text>
-        </Pressable>
+        <Button
+          label="Enter key manually instead"
+          variant="secondary"
+          background={scanButton}
+          foreground={scanText}
+          onPress={enterManually}
+        />
       </View>
     );
-  }
-
-  if (pending) {
-    return (
+  } else if (pending) {
+    body = (
       <ScrollView
-        style={[styles.screen, { backgroundColor: colors.background }]}
-        contentContainerStyle={styles.confirmContent}
-        contentInsetAdjustmentBehavior="automatic"
+        style={styles.screen}
+        contentContainerStyle={[styles.confirmContent, { paddingBottom: insets.bottom + 16 }]}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={[styles.confirmCard, { backgroundColor: colors.card }]}>
-          <Text style={[styles.confirmTitle, { color: colors.text }]}>
-            Add this account?
-          </Text>
-          <Text style={[styles.issuer, { color: colors.text }]} numberOfLines={2}>
+        <Card style={[styles.confirmCard, { backgroundColor: scanButton }]}>
+          <Text style={[styles.confirmTitle, { color: scanText }]}>Add this account?</Text>
+          <Text style={[styles.issuer, { color: scanText }]} numberOfLines={2}>
             {pending.issuer || pending.label}
           </Text>
           {pending.issuer ? (
-            <Text style={[styles.label, { color: colors.muted }]} numberOfLines={2}>
+            <Text style={[styles.label, { color: scanMuted }]} numberOfLines={2}>
               {pending.label}
             </Text>
           ) : null}
-          <Text style={[styles.details, { color: colors.muted }]}>
+          <Text style={[styles.details, { color: scanMuted }]}>
             {pending.algorithm} · {pending.digits} digits · {pending.period}s
           </Text>
           {saveError ? (
-            <Text style={[styles.error, { color: colors.danger }]}>{saveError}</Text>
+            <Text style={[styles.error, { color: scanDanger }]}>{saveError}</Text>
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            style={[styles.button, { backgroundColor: colors.accent }]}
-            onPress={save}
+          <Button
+            label="Save account"
+            busy={saving}
+            busyLabel="Saving…"
+            background={scanButton}
+            foreground={scanText}
+            onPress={() => void save()}
+          />
+          <Button
+            label="Scan again"
+            variant="secondary"
+            background={scanButton}
+            foreground={scanText}
             disabled={saving}
-          >
-            <Text style={styles.buttonText}>
-              {saving ? "Saving…" : "Save account"}
-            </Text>
-          </Pressable>
-          <Pressable accessibilityRole="button" onPress={scanAgain} disabled={saving}>
-            <Text style={[styles.link, { color: colors.accent }]}>Scan again</Text>
-          </Pressable>
-        </View>
+            onPress={scanAgain}
+          />
+        </Card>
       </ScrollView>
+    );
+  } else {
+    body = (
+      <View style={styles.screen}>
+        {focused ? (
+          <CameraView
+            style={styles.camera}
+            facing="back"
+            barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
+            onBarcodeScanned={handleScan}
+            onMountError={() => setCameraFailed(true)}
+          />
+        ) : null}
+        <View style={styles.frameWrap} pointerEvents="none">
+          <View style={[styles.frame, { borderColor: scanFrame }]} />
+        </View>
+        {scanError ? (
+          <View style={[styles.errorBanner, { backgroundColor: scanButton }]}>
+            <Text style={[styles.error, { color: scanDanger }]}>{scanError}</Text>
+          </View>
+        ) : null}
+        <View
+          style={[styles.bottom, { bottom: insets.bottom + 16 }]}
+          pointerEvents="box-none"
+        >
+          <View style={[styles.hintWrap, { backgroundColor: scanScrim }]} pointerEvents="none">
+            <Text style={styles.hint}>Point the camera at a setup QR code</Text>
+          </View>
+          <Button
+            label="Enter key manually"
+            background={scanButton}
+            foreground={scanText}
+            onPress={enterManually}
+          />
+        </View>
+      </View>
     );
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      {focused ? (
-        <CameraView
-          style={styles.camera}
-          facing="back"
-          barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-          onBarcodeScanned={handleScan}
-          onMountError={() => setCameraFailed(true)}
-        />
-      ) : null}
-      {scanError ? (
-        <View
-          style={[
-            styles.errorBanner,
-            {
-              backgroundColor: colors.card,
-              top: Platform.OS === "ios" ? headerHeight + 16 : 16,
-            },
-          ]}
-        >
-          <Text style={[styles.error, { color: colors.danger }]}>{scanError}</Text>
-        </View>
-      ) : null}
-      <View style={styles.hintWrap} pointerEvents="none">
-        <Text style={styles.hint}>Point the camera at a setup QR code</Text>
-      </View>
+    <View style={[styles.screen, { backgroundColor: scanBackground }]}>
+      <ScreenHeader title="Scan QR code" scan />
+      {body}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16, padding: 24 },
+  center: { flex: 1, justifyContent: "center", gap: 12, padding: 16 },
   camera: { flex: 1 },
-  message: { fontSize: 17, textAlign: "center" },
-  button: {
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 12,
+  message: { fontSize: 17, textAlign: "center", color: scanText },
+  frameWrap: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     alignItems: "center",
+    justifyContent: "center",
   },
-  buttonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
-  link: { fontSize: 15, paddingVertical: 12 },
-  confirmContent: { padding: 16 },
-  confirmCard: { borderRadius: 12, padding: 16, gap: 8 },
-  confirmTitle: { fontSize: 17, fontWeight: "700" },
-  issuer: { fontSize: 20, fontWeight: "700" },
-  label: { fontSize: 15 },
-  details: { fontSize: 14 },
-  error: { fontSize: 14 },
+  frame: { width: 240, height: 240, borderWidth: 3, borderRadius: 24 },
   errorBanner: {
     position: "absolute",
+    top: 8,
     left: 16,
     right: 16,
     borderRadius: 12,
     padding: 12,
   },
-  hintWrap: { position: "absolute", bottom: 40, left: 16, right: 16 },
-  hint: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    textAlign: "center",
-    textShadowColor: "rgba(0, 0, 0, 0.6)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
-  },
+  error: { fontSize: 14 },
+  bottom: { position: "absolute", left: 16, right: 16, gap: 12 },
+  hintWrap: { borderRadius: 12, padding: 12 },
+  hint: { color: scanText, fontSize: 15, textAlign: "center" },
+  confirmContent: { padding: 16 },
+  confirmCard: { gap: 12 },
+  confirmTitle: { fontSize: 17, fontWeight: "700" },
+  issuer: { fontSize: 20, fontWeight: "700" },
+  label: { fontSize: 15 },
+  details: { fontSize: 14 },
 });
