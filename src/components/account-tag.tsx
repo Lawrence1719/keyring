@@ -42,7 +42,7 @@ export const AccountTag = memo(function AccountTag({
   onMove: (id: string, direction: -1 | 1) => void;
   registerTag: (id: string, node: ViewInstance | null) => void;
 }) {
-  const downAtRef = useRef(0);
+  const downAtRef = useRef<number | null>(null);
   const period = account.period;
   const bucket = Math.floor(now / (period * 1000));
   // The cryptographic code only changes when its period rolls over.
@@ -79,7 +79,11 @@ export const AccountTag = memo(function AccountTag({
         downAtRef.current = Date.now();
       }}
       onPress={() => {
-        const held = Date.now() - downAtRef.current >= HOLD_MS;
+        const downAt = downAtRef.current;
+        downAtRef.current = null;
+        // A press is a hold only when a press-in was actually recorded. A
+        // screen-reader or keyboard click skips onPressIn, so it must copy.
+        const held = downAt != null && Date.now() - downAt >= HOLD_MS;
         if (held) {
           // A hold never copies. While dragging is possible the pan gesture
           // owns the release; otherwise the hold opens the menu here.
