@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   Platform,
   Pressable,
   ScrollView,
@@ -25,15 +26,16 @@ import {
   type BackupEnvelope,
 } from "@/backup";
 import { useColors } from "@/components/use-colors";
+import { isLocked } from "@/lock";
 import { listAccounts } from "@/storage";
 
 type Busy = "encrypt" | "share" | "pick" | "decrypt" | null;
 
 const BUSY_LABEL: Record<Exclude<Busy, null>, string> = {
-  encrypt: "Encrypting…",
+  encrypt: "Encrypting… this can take about 30 seconds. Keep Keyring open.",
   share: "Sharing…",
   pick: "Opening…",
-  decrypt: "Decrypting…",
+  decrypt: "Decrypting… this can take about 30 seconds. Keep Keyring open.",
 };
 
 function confirmUnreadable(count: number): Promise<boolean> {
@@ -61,6 +63,8 @@ export default function BackupScreen() {
   const [importError, setImportError] = useState<string | null>(null);
   const [importNote, setImportNote] = useState<string | null>(null);
   const pendingFileRef = useRef<File | null>(null);
+  const exportCancelledRef = useRef(false);
+  const importCancelledRef = useRef(false);
 
   // A force-quit while the share sheet was open can leave an encrypted temp
   // file behind; sweep leftovers whenever the screen opens.
@@ -79,6 +83,9 @@ export default function BackupScreen() {
   useFocusEffect(
     useCallback(() => {
       return () => {
+        // An export/decrypt still running must not share or merge after we left.
+        exportCancelledRef.current = true;
+        importCancelledRef.current = true;
         setExportPass("");
         setExportConfirm("");
         setImportPass("");
@@ -98,6 +105,8 @@ export default function BackupScreen() {
 
   async function runExport() {
     if (busy) return;
+    Keyboard.dismiss();
+    exportCancelledRef.current = false;
     setExportError(null);
     setExportNote(null);
     const pass = exportPass;
@@ -131,9 +140,24 @@ export default function BackupScreen() {
     }
     setExportPass("");
     setExportConfirm("");
+    if (exportCancelledRef.current || isLocked()) {
+      if (isLocked()) setExportError("Keyring locked during export. Please export again.");
+      setBusy(null);
+      return;
+    }
     const file = new File(Paths.cache, backupFileName());
     try {
       await file.write(text);
+      if (exportCancelledRef.current || isLocked()) {
+        try {
+          file.delete();
+        } catch {
+          // already gone
+        }
+        if (isLocked()) setExportError("Keyring locked during export. Please export again.");
+        setBusy(null);
+        return;
+      }
       setBusy("share");
       await Sharing.shareAsync(
         file.uri,
@@ -147,10 +171,14 @@ export default function BackupScreen() {
     } catch {
       setExportError("Couldn't share the backup file. Try again.");
     } finally {
-      try {
-        file.delete();
-      } catch {
-        // already gone
+      // Android: the receiving app may still be reading the file after the
+      // sheet closes; the mount sweep removes it next time this screen opens.
+      if (Platform.OS !== "android") {
+        try {
+          file.delete();
+        } catch {
+          // already gone
+        }
       }
       setBusy(null);
     }
@@ -164,7 +192,7 @@ export default function BackupScreen() {
     let result;
     try {
       result = await DocumentPicker.getDocumentAsync({
-        type: "application/json",
+        type: Platform.OS === "android" ? "*/*" : "application/json",
         copyToCacheDirectory: true,
       });
     } catch {
@@ -207,10 +235,13 @@ export default function BackupScreen() {
     }
     setImportError(null);
     setImportNote(null);
+    Keyboard.dismiss();
+    importCancelledRef.current = false;
     setBusy("decrypt");
     const file = pendingFileRef.current;
     try {
       const accounts = await openBackup(envelope, pass);
+      if (importCancelledRef.current) return;
       const result = await mergeImportedAccounts(accounts);
       const counts = `Imported ${result.imported}, skipped ${result.skipped} duplicates.`;
       if (result.locked) {
@@ -267,6 +298,7 @@ export default function BackupScreen() {
       style={[styles.screen, { backgroundColor: colors.background }]}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
       contentInsetAdjustmentBehavior="automatic"
     >
       <View style={[styles.card, { backgroundColor: colors.card }]}>
@@ -308,11 +340,22 @@ export default function BackupScreen() {
         ) : null}
         <Pressable
           accessibilityRole="button"
-          style={[styles.button, { backgroundColor: colors.accent }]}
+          style={[
+            styles.button,
+            { backgroundColor: colors.accent },
+            busy !== null && styles.buttonDisabled,
+          ]}
           onPress={() => void runExport()}
           disabled={busy !== null}
         >
-          <Text style={styles.buttonText}>Export backup</Text>
+          {busy === "encrypt" || busy === "share" ? (
+            <View style={styles.buttonBusyRow}>
+              <ActivityIndicator color="#FFFFFF" />
+              <Text style={styles.buttonBusyText}>{BUSY_LABEL[busy]}</Text>
+            </View>
+          ) : (
+            <Text style={styles.buttonText}>Export backup</Text>
+          )}
         </Pressable>
       </View>
 
@@ -337,15 +380,26 @@ export default function BackupScreen() {
             />
             <Pressable
               accessibilityRole="button"
-              style={[styles.button, { backgroundColor: colors.accent }]}
+              style={[
+                styles.button,
+                { backgroundColor: colors.accent },
+                busy !== null && styles.buttonDisabled,
+              ]}
               onPress={() => void runImport()}
               disabled={busy !== null}
             >
-              <Text style={styles.buttonText}>Import accounts</Text>
+              {busy === "decrypt" ? (
+                <View style={styles.buttonBusyRow}>
+                  <ActivityIndicator color="#FFFFFF" />
+                  <Text style={styles.buttonBusyText}>{BUSY_LABEL[busy]}</Text>
+                </View>
+              ) : (
+                <Text style={styles.buttonText}>Import accounts</Text>
+              )}
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              style={styles.cancelButton}
+              style={[styles.cancelButton, busy !== null && styles.buttonDisabled]}
               onPress={cancelImport}
               disabled={busy !== null}
             >
@@ -355,11 +409,22 @@ export default function BackupScreen() {
         ) : (
           <Pressable
             accessibilityRole="button"
-            style={[styles.button, { backgroundColor: colors.accent }]}
+            style={[
+              styles.button,
+              { backgroundColor: colors.accent },
+              busy !== null && styles.buttonDisabled,
+            ]}
             onPress={() => void chooseFile()}
             disabled={busy !== null}
           >
-            <Text style={styles.buttonText}>Choose backup file…</Text>
+            {busy === "pick" ? (
+              <View style={styles.buttonBusyRow}>
+                <ActivityIndicator color="#FFFFFF" />
+                <Text style={styles.buttonBusyText}>{BUSY_LABEL[busy]}</Text>
+              </View>
+            ) : (
+              <Text style={styles.buttonText}>Choose backup file…</Text>
+            )}
           </Pressable>
         )}
         {importError ? (
@@ -369,13 +434,6 @@ export default function BackupScreen() {
           <Text style={[styles.hint, { color: colors.muted }]}>{importNote}</Text>
         ) : null}
       </View>
-
-      {busy ? (
-        <View style={styles.busyRow}>
-          <ActivityIndicator color={colors.accent} />
-          <Text style={[styles.hint, { color: colors.muted }]}>{BUSY_LABEL[busy]}</Text>
-        </View>
-      ) : null}
     </ScrollView>
   );
 }
@@ -402,7 +460,21 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   buttonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
+  buttonDisabled: { opacity: 0.5 },
+  buttonBusyRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+  buttonBusyText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "600",
+    textAlign: "center",
+    flexShrink: 1,
+  },
   cancelButton: { alignItems: "center", paddingVertical: 8 },
   cancelText: { fontSize: 15, fontWeight: "600" },
-  busyRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
 });

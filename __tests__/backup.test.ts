@@ -2,6 +2,7 @@ import * as SecureStore from "expo-secure-store";
 
 import {
   MAX_BACKUP_BYTES,
+  backupFileName,
   fromBase64,
   mergeImportedAccounts,
   openBackup,
@@ -88,6 +89,14 @@ describe("base64", () => {
 
   test.each(["a", "abcde", "ab=d", "!!!!"])("rejects %s", (text) => {
     expect(fromBase64(text)).toBeNull();
+  });
+});
+
+describe("backupFileName", () => {
+  test("uses the local date, not UTC", () => {
+    expect(backupFileName(new Date(2026, 11, 22, 0, 30))).toBe("keyring-backup-2026-12-22.json");
+    expect(backupFileName(new Date(2026, 11, 21, 23, 30))).toBe("keyring-backup-2026-12-21.json");
+    expect(backupFileName(new Date(2027, 0, 5, 12, 0))).toBe("keyring-backup-2027-01-05.json");
   });
 });
 

@@ -211,5 +211,7 @@ export async function mergeImportedAccounts(accounts: Account[]): Promise<Import
 }
 
 export function backupFileName(now: Date = new Date()): string {
-  return `keyring-backup-${now.toISOString().slice(0, 10)}.json`;
+  const month = `${now.getMonth() + 1}`.padStart(2, "0");
+  const day = `${now.getDate()}`.padStart(2, "0");
+  return `keyring-backup-${now.getFullYear()}-${month}-${day}.json`;
 }

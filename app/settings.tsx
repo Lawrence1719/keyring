@@ -1,5 +1,5 @@
 import * as LocalAuthentication from "expo-local-authentication";
-import { Link, useFocusEffect } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import {
   ActivityIndicator,
@@ -110,21 +110,20 @@ export default function SettingsScreen() {
         ) : null}
         {error ? <Text style={[styles.error, { color: colors.danger }]}>{error}</Text> : null}
       </View>
-      <Link href="/backup" asChild>
-        <Pressable
-          accessibilityRole="button"
-          style={[styles.card, { backgroundColor: colors.card }]}
-        >
-          <Text style={[styles.rowLabel, { color: colors.accent }]}>Backup &amp; restore</Text>
-        </Pressable>
-      </Link>
+      <Pressable
+        accessibilityRole="button"
+        style={[styles.card, { backgroundColor: colors.card }]}
+        onPress={() => router.push("/backup")}
+      >
+        <Text style={[styles.rowLabel, { color: colors.accent }]}>Backup &amp; restore</Text>
+      </Pressable>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, paddingBottom: 32 },
+  content: { padding: 16, paddingBottom: 32, gap: 12 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   card: { borderRadius: 12, padding: 16, gap: 10 },
   row: {
