@@ -1,4 +1,4 @@
-const { withDangerousMod } = require("@expo/config-plugins");
+const { withDangerousMod } = require("expo/config-plugins");
 const fs = require("fs");
 const path = require("path");
 
@@ -26,6 +26,10 @@ const FIX = `
   }
 `;
 
+const IMPORT_ANCHOR = "internal import Expo";
+const CLASS_ANCHOR =
+  "class SceneDelegate: ExpoAppSceneDelegate {\n  // Extension point for config plugins.\n}";
+
 module.exports = function withStatusBarFix(config) {
   return withDangerousMod(config, [
     "ios",
@@ -36,14 +40,28 @@ module.exports = function withStatusBarFix(config) {
         "SceneDelegate.swift",
       );
       let src = fs.readFileSync(file, "utf8");
-      src = src.replace(
-        "internal import Expo",
-        "internal import Expo\ninternal import ExpoModulesCore",
-      );
-      src = src.replace(
-        "class SceneDelegate: ExpoAppSceneDelegate {\n  // Extension point for config plugins.\n}",
-        "class SceneDelegate: ExpoAppSceneDelegate {\n  // Extension point for config plugins.\n" + FIX + "}",
-      );
+      if (!src.includes(IMPORT_ANCHOR)) {
+        throw new Error(
+          `with-status-bar-fix: expected "${IMPORT_ANCHOR}" in ${file}; the Expo template changed, update the plugin.`,
+        );
+      }
+      // Prebuild without --clean keeps this file, so only insert once.
+      if (!src.includes("internal import ExpoModulesCore")) {
+        src = src.replace(IMPORT_ANCHOR, `${IMPORT_ANCHOR}\ninternal import ExpoModulesCore`);
+      }
+      if (!src.includes("sbNoStatusBarChild")) {
+        if (!src.includes(CLASS_ANCHOR)) {
+          throw new Error(
+            `with-status-bar-fix: expected the empty SceneDelegate extension point in ${file}; the Expo template changed, update the plugin.`,
+          );
+        }
+        src = src.replace(
+          CLASS_ANCHOR,
+          "class SceneDelegate: ExpoAppSceneDelegate {\n  // Extension point for config plugins.\n" +
+            FIX +
+            "}",
+        );
+      }
       fs.writeFileSync(file, src);
       return cfg;
     },
