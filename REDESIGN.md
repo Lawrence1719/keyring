@@ -88,7 +88,6 @@ Icons:
 | Search | `magnifyingglass` | `search` |
 | Copy | `doc.on.doc` | `content_copy` |
 | Edit | `pencil` | `edit` |
-| Move up / down | `arrow.up` / `arrow.down` | `arrow_upward` / `arrow_downward` |
 | Scan | `qrcode.viewfinder` | `qr_code_scanner` |
 | Type key | `keyboard` | `keyboard` |
 | Lock | `lock` | `lock` |
@@ -119,12 +118,11 @@ Removing the native header affects existing code: `useHeaderHeight()` in `app/ad
 
 **Press and hold:** opens the account menu. The tag gets a 2 px `accent` outline and the rest of the screen dims.
 - A `card` panel, radius 16, same width as the tag, 8 below it, or above it when there is no room below. It must always fit on screen, clear of the safe areas.
-- Rows at least 48 tall, label left and icon right, `border` lines between: **Copy code**, **Edit**, **Move up**, **Move down**.
-- Hide both Move rows while searching. Disable Move up on the first account and Move down on the last.
+- Rows at least 48 tall, label left and icon right, `border` lines between: **Copy code**, **Edit**. Moving is done by dragging.
 - Every row closes the menu and then acts. Tapping outside or pressing Android back also closes it.
 - Dismiss the keyboard before measuring where the menu goes.
 
-**Screen readers:** keep the tag's current label and value. Add `accessibilityActions` for Edit, Move up and Move down with the same rules, because press and hold is hard to find with VoiceOver. While the menu is open, screen readers must only reach the menu.
+**Screen readers:** keep the tag's current label and value. Add `accessibilityActions` for Edit, Move up and Move down, because press and hold is hard to find with VoiceOver and dragging is hard to do with it. Leave out both Move actions while searching, Move up on the first account and Move down on the last. While the menu is open, screen readers must only reach the menu.
 
 **Hint:** below the last tag, centered, 14 `muted`: "Press and hold an account to edit or move it." Hide it while searching.
 

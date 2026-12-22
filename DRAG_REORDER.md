@@ -31,7 +31,7 @@ Use `usePanGesture` with `activateAfterLongPress`, not the old `Gesture.Pan()` b
 
 A hold must **never** copy the code, whether or not the card moved.
 
-**The menu now opens on release**, not at 400 ms. This is the only change to it. Keep Copy code, Edit, Move up and Move down: some people can't drag, and VoiceOver needs the move actions.
+**The menu now opens on release**, not at 400 ms. This is the only change to it. Its rows are Copy code and Edit. Move up and Move down stay as VoiceOver actions on each card, not as menu rows.
 
 **While dragging:**
 - The card follows the finger up and down only. It has the 2 px `accent` outline, scale 1.03 and a soft shadow, and is drawn above the others. Add the shadow color to `src/components/use-colors.ts`.

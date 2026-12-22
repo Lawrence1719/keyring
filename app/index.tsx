@@ -37,9 +37,14 @@ function unreadableMessage(count: number): string {
     : `${count} accounts couldn't be read.`;
 }
 
-type Menu = { id: string; index: number; top: number; left: number; width: number };
+type Menu = { id: string; top: number; left: number; width: number };
 
 const MENU_ROW = 48;
+
+const MENU_ROWS = [
+  { key: "copy", label: "Copy code", icon: "copy" },
+  { key: "edit", label: "Edit", icon: "edit" },
+] as const;
 
 export default function AccountListScreen() {
   const colors = useColors();
@@ -205,7 +210,7 @@ export default function AccountListScreen() {
       )
     : accounts;
 
-  function openMenu(account: Account, index: number) {
+  function openMenu(account: Account) {
     const keyboardWasOpen = keyboardOpenRef.current;
     Keyboard.dismiss();
     const node = tagRefs.current[account.id];
@@ -216,12 +221,11 @@ export default function AccountListScreen() {
       () => {
         if (AppState.currentState !== "active" || isLocked()) return;
         node.measureInWindow((x, y, width, height) => {
-          const rows = searching ? 2 : 4;
           const rowHeight = Math.max(
             MENU_ROW,
             Math.ceil(16 * PixelRatio.getFontScale() * 1.25),
           );
-          const menuHeight = rows * rowHeight + (rows - 1);
+          const menuHeight = MENU_ROWS.length * rowHeight + (MENU_ROWS.length - 1);
           const safe = insetsRef.current;
           const win = windowRef.current;
           const bottomLimit = win.height - safe.bottom - 8;
@@ -229,7 +233,7 @@ export default function AccountListScreen() {
           let top = y + height + 8;
           if (top + menuHeight > bottomLimit) top = y - 8 - menuHeight;
           top = Math.min(Math.max(top, topLimit), Math.max(topLimit, bottomLimit - menuHeight));
-          setMenu({ id: account.id, index, top, left: x, width });
+          setMenu({ id: account.id, top, left: x, width });
         });
       },
       keyboardWasOpen ? 300 : 0,
@@ -238,30 +242,10 @@ export default function AccountListScreen() {
 
   function openMenuIndex(index: number) {
     const account = accountsRef.current[index];
-    if (account) openMenu(account, index);
+    if (account) openMenu(account);
   }
 
   const menuAccount = menu ? accounts.find((account) => account.id === menu.id) : undefined;
-  const menuRows: {
-    key: "copy" | "edit" | "up" | "down";
-    label: string;
-    icon: "copy" | "edit" | "moveUp" | "moveDown";
-  }[] = [
-    { key: "copy", label: "Copy code", icon: "copy" },
-    { key: "edit", label: "Edit", icon: "edit" },
-    ...(searching
-      ? []
-      : [
-          { key: "up" as const, label: "Move up", icon: "moveUp" as const },
-          { key: "down" as const, label: "Move down", icon: "moveDown" as const },
-        ]),
-  ];
-
-  function runMenuRow(key: "edit" | "up" | "down", account: Account) {
-    if (key === "edit") router.push(`/account/${account.id}`);
-    else if (key === "up") moveAccount(account.id, -1);
-    else moveAccount(account.id, 1);
-  }
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -385,40 +369,26 @@ export default function AccountListScreen() {
             style={[styles.menu, { top: menu.top, left: menu.left, width: menu.width }]}
             accessibilityViewIsModal={true}
           >
-            {menuRows.map((row, rowIndex) => {
-              const disabled =
-                row.key === "up"
-                  ? menu.index === 0
-                  : row.key === "down"
-                    ? menu.index === accounts.length - 1
-                    : false;
-              return (
-                <View key={row.key}>
-                  {rowIndex > 0 ? (
-                    <View style={[styles.divider, { backgroundColor: colors.border }]} />
-                  ) : null}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={row.label}
-                    accessibilityState={{ disabled }}
-                    disabled={disabled}
-                    onPress={() => {
-                      setMenu(null);
-                      if (row.key === "copy") void copyCode(menuAccount, Date.now());
-                      else runMenuRow(row.key, menuAccount);
-                    }}
-                    style={({ pressed }) => [
-                      styles.menuRow,
-                      pressed && styles.pressed,
-                      disabled && styles.disabledRow,
-                    ]}
-                  >
-                    <Text style={[styles.menuLabel, { color: colors.text }]}>{row.label}</Text>
-                    <Icon name={row.icon} color={colors.muted} />
-                  </Pressable>
-                </View>
-              );
-            })}
+            {MENU_ROWS.map((row, rowIndex) => (
+              <View key={row.key}>
+                {rowIndex > 0 ? (
+                  <View style={[styles.divider, { backgroundColor: colors.border }]} />
+                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={row.label}
+                  onPress={() => {
+                    setMenu(null);
+                    if (row.key === "copy") void copyCode(menuAccount, Date.now());
+                    else router.push(`/account/${menuAccount.id}`);
+                  }}
+                  style={({ pressed }) => [styles.menuRow, pressed && styles.pressed]}
+                >
+                  <Text style={[styles.menuLabel, { color: colors.text }]}>{row.label}</Text>
+                  <Icon name={row.icon} color={colors.muted} />
+                </Pressable>
+              </View>
+            ))}
           </Card>
         </>
       ) : null}
@@ -459,5 +429,4 @@ const styles = StyleSheet.create({
   },
   menuLabel: { fontSize: 16 },
   divider: { height: 1 },
-  disabledRow: { opacity: 0.4 },
 });

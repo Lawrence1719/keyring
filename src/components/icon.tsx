@@ -7,8 +7,6 @@ const ICONS = {
   search: { ios: "magnifyingglass", android: "search" },
   copy: { ios: "doc.on.doc", android: "content_copy" },
   edit: { ios: "pencil", android: "edit" },
-  moveUp: { ios: "arrow.up", android: "arrow_upward" },
-  moveDown: { ios: "arrow.down", android: "arrow_downward" },
   scan: { ios: "qrcode.viewfinder", android: "qr_code_scanner" },
   keyboard: { ios: "keyboard", android: "keyboard" },
   lock: { ios: "lock", android: "lock" },

@@ -67,7 +67,7 @@ export const AccountList = forwardRef<
     footer?: ReactNode;
     emptyNode?: ReactNode;
     onCopy: (account: Account) => void;
-    onOpenMenu: (account: Account, index: number) => void;
+    onOpenMenu: (account: Account) => void;
     onOpenMenuIndex: (index: number) => void;
     onCommit: (id: string, to: number) => void;
     onMove: (id: string, direction: -1 | 1) => void;
@@ -328,7 +328,7 @@ export const AccountList = forwardRef<
               canMoveUp={index > 0}
               canMoveDown={index < accounts.length - 1}
               onCopy={onCopy}
-              onHoldRelease={(held) => onOpenMenu(held, index)}
+              onHoldRelease={onOpenMenu}
               onMove={onMove}
               onEdit={onEdit}
               registerTag={registerTag}
