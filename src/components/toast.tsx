@@ -28,7 +28,15 @@ export function useToast() {
   return useContext(ToastContext);
 }
 
-export function ToastProvider({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+export function ToastProvider({
+  hidden,
+  locked,
+  children,
+}: {
+  hidden: boolean;
+  locked: boolean;
+  children: ReactNode;
+}) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const [toast, setToast] = useState<{ message: string; kind: ToastKind } | null>(null);
@@ -38,16 +46,10 @@ export function ToastProvider({ hidden, children }: { hidden: boolean; children:
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reduceMotionRef = useRef(false);
   const hiddenRef = useRef(hidden);
+  const pendingRef = useRef<{ message: string; kind: ToastKind } | null>(null);
 
-  useEffect(() => {
-    hiddenRef.current = hidden;
-    if (!hidden) return;
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
+  const dismiss = useCallback(() => {
     opacity.stopAnimation();
-    opacity.setValue(0);
     Animated.timing(opacity, {
       toValue: 0,
       duration: 150,
@@ -55,7 +57,60 @@ export function ToastProvider({ hidden, children }: { hidden: boolean; children:
     }).start(({ finished }) => {
       if (finished) setToast(null);
     });
-  }, [hidden, opacity]);
+  }, [opacity]);
+
+  const present = useCallback(
+    (message: string, kind: ToastKind) => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+      setToast({ message, kind });
+      AccessibilityInfo.announceForAccessibility(message);
+      const reduceMotion = reduceMotionRef.current;
+      opacity.stopAnimation();
+      slide.stopAnimation();
+      opacity.setValue(0);
+      slide.setValue(reduceMotion ? 0 : 12);
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }).start();
+      Animated.timing(slide, {
+        toValue: 0,
+        duration: reduceMotion ? 0 : 200,
+        useNativeDriver: true,
+      }).start();
+      timerRef.current = setTimeout(dismiss, kind === "success" ? 2000 : 5000);
+    },
+    [dismiss, opacity, slide],
+  );
+
+  useEffect(() => {
+    hiddenRef.current = hidden;
+    if (hidden) {
+      // A toast queued while the Face ID prompt or backgrounding hid the app is
+      // dropped once the app locks: it must never appear over the lock cover.
+      if (locked) pendingRef.current = null;
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      opacity.stopAnimation();
+      opacity.setValue(0);
+      Animated.timing(opacity, {
+        toValue: 0,
+        duration: 150,
+        useNativeDriver: true,
+      }).start(({ finished }) => {
+        if (finished) setToast(null);
+      });
+      return;
+    }
+    const pending = pendingRef.current;
+    if (pending) {
+      pendingRef.current = null;
+      present(pending.message, pending.kind);
+    }
+  }, [hidden, locked, opacity, present]);
 
   useEffect(() => {
     let cancelled = false;
@@ -91,41 +146,15 @@ export function ToastProvider({ hidden, children }: { hidden: boolean; children:
     [],
   );
 
-  const dismiss = useCallback(() => {
-    opacity.stopAnimation();
-    Animated.timing(opacity, {
-      toValue: 0,
-      duration: 150,
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (finished) setToast(null);
-    });
-  }, [opacity]);
-
   const showToast = useCallback(
     (message: string, kind: ToastKind) => {
-      if (hiddenRef.current) return;
-      if (timerRef.current !== null) clearTimeout(timerRef.current);
-      setToast({ message, kind });
-      AccessibilityInfo.announceForAccessibility(message);
-      const reduceMotion = reduceMotionRef.current;
-      opacity.stopAnimation();
-      slide.stopAnimation();
-      opacity.setValue(0);
-      slide.setValue(reduceMotion ? 0 : 12);
-      Animated.timing(opacity, {
-        toValue: 1,
-        duration: 200,
-        useNativeDriver: true,
-      }).start();
-      Animated.timing(slide, {
-        toValue: 0,
-        duration: reduceMotion ? 0 : 200,
-        useNativeDriver: true,
-      }).start();
-      timerRef.current = setTimeout(dismiss, kind === "success" ? 2000 : 5000);
+      if (hiddenRef.current) {
+        pendingRef.current = { message, kind };
+        return;
+      }
+      present(message, kind);
     },
-    [dismiss, opacity, slide],
+    [present],
   );
 
   const bottom = keyboardHeight > 0 ? keyboardHeight + 12 : insets.bottom + 16;

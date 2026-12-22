@@ -202,7 +202,7 @@ export default function RootLayout() {
         importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
       >
         <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-          <ToastProvider hidden={covered}>
+          <ToastProvider hidden={covered} locked={locked}>
             <Stack screenOptions={{ headerShown: false }}>
               <Stack.Screen name="index" options={{ title: "Keyring" }} />
               <Stack.Screen name="add" options={{ title: "Add account" }} />
