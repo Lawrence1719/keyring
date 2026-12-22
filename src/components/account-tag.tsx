@@ -7,6 +7,9 @@ import { generateCode, secondsRemaining } from "@/totp";
 import type { Account } from "@/types";
 
 const HOLD_MS = 400;
+// Seconds left when the ring turns yellow, then red.
+const WARNING_SECONDS = 10;
+const URGENT_SECONDS = 5;
 
 function splitCode(code: string): string {
   const half = Math.ceil(code.length / 2);
@@ -51,6 +54,12 @@ export const AccountTag = memo(function AccountTag({
     [account, bucket, period],
   );
   const remaining = secondsRemaining(period, now);
+  const ringColor =
+    remaining <= URGENT_SECONDS
+      ? colors.ringUrgent
+      : remaining <= WARNING_SECONDS
+        ? colors.ringWarning
+        : colors.accent;
   const name = account.issuer || account.label;
   const label = account.issuer ? account.label.trim() : "";
 
@@ -121,7 +130,7 @@ export const AccountTag = memo(function AccountTag({
         remaining={remaining}
         period={period}
         track={colors.soft}
-        progress={colors.accent}
+        progress={ringColor}
         hole={colors.background}
       />
     </Pressable>

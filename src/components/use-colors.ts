@@ -11,6 +11,8 @@ export type Colors = {
   border: string;
   inputBorder: string;
   danger: string;
+  ringWarning: string;
+  ringUrgent: string;
   shadow: string;
   toastBackground: string;
   toastText: string;
@@ -29,6 +31,8 @@ const light: Colors = {
   border: "#CBDAFA",
   inputBorder: "#6B82B8",
   danger: "#B3261E",
+  ringWarning: "#E89A00",
+  ringUrgent: "#D92D20",
   shadow: "#0A1F4D",
   toastBackground: "#0A1F4D",
   toastText: "#FFFFFF",
@@ -47,6 +51,8 @@ const dark: Colors = {
   border: "#2A4080",
   inputBorder: "#6F8BCB",
   danger: "#FFB4AB",
+  ringWarning: "#FFD54A",
+  ringUrgent: "#FF6B5E",
   shadow: "#000000",
   toastBackground: "#F1F5FF",
   toastText: "#0A1F4D",

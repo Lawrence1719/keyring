@@ -40,6 +40,8 @@ Replace the values in `src/components/use-colors.ts`. Every color in the app com
 | `border` | `#CBDAFA` | `#2A4080` | Divider lines only |
 | `inputBorder` | `#6B82B8` | `#6F8BCB` | Text field and unselected option outlines |
 | `danger` | `#B3261E` | `#FFB4AB` | Errors, Delete |
+| `ringWarning` | `#E89A00` | `#FFD54A` | Ring, last 10 seconds |
+| `ringUrgent` | `#D92D20` | `#FF6B5E` | Ring, last 5 seconds |
 | `toastBackground` | `#0A1F4D` | `#F1F5FF` | Toast |
 | `toastText` | `#FFFFFF` | `#0A1F4D` | Toast |
 | `toastSuccess` | `#8DB4FF` | `#1D56E0` | Toast success icon |
@@ -112,7 +114,7 @@ Removing the native header affects existing code: `useHeaderHeight()` in `app/ad
 
 **Tag** (one per account): `card` background, minimum height 84, corners from section 4, 16 side padding, 8 above and below. Left to right: account name, label (when there is an issuer and the label isn't empty) and code stacked, 12 gap, then the countdown ring at the right edge. Names and labels are one line, cut with "…". The code stays on one line and shrinks to fit (`adjustsFontSizeToFit`), including 8-digit codes. Keep the current code spacing from `splitCode`. All tags look the same.
 
-**Countdown ring:** 44 across, 4 thick, the hole filled with `background` so it looks like a hole in the tag. `soft` track, `accent` for the time left, emptying clockwise from the top. Build it from two clipped half circles that rotate; no SVG package. Drive it from the screen's existing one-second clock and `secondsRemaining(item.period, now)`, so accounts with other periods stay correct. No separate timer per tag. It replaces the bar. Hide it from screen readers.
+**Countdown ring:** 44 across, 4 thick, the hole filled with `background` so it looks like a hole in the tag. `soft` track, `accent` for the time left, emptying clockwise from the top. The time left turns `ringWarning` for the last 10 seconds and `ringUrgent` for the last 5, whatever the period. Build it from two clipped half circles that rotate; no SVG package. Drive it from the screen's existing one-second clock and `secondsRemaining(item.period, now)`, so accounts with other periods stay correct. No separate timer per tag. It replaces the bar. Hide it from screen readers.
 
 **Tap:** copies the code, as now.
 
