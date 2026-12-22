@@ -64,11 +64,14 @@ export function ImportReview({
       showToast(importSummary(result.imported, result.skipped), "success");
       router.dismissTo("/");
       if (complete) {
-        Alert.alert(
-          "Check before you delete anything",
-          "Compare the codes with Google Authenticator. Then delete the screenshots from Files, Photos and Recently Deleted.",
-          [{ text: "OK" }],
-        );
+        // UIKit drops an alert presented mid-pop; wait for the navigation to settle.
+        setTimeout(() => {
+          Alert.alert(
+            "Check before you delete anything",
+            "Compare the codes with Google Authenticator. Then delete the screenshots from Files, Photos and Recently Deleted.",
+            [{ text: "OK" }],
+          );
+        }, 600);
       }
     } catch (saveError) {
       setError((saveError as Error).message);
