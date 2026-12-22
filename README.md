@@ -1,56 +1,66 @@
-# Welcome to your Expo app 👋
+# Keyring
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A personal two-factor authenticator (TOTP) app built with Expo and React Native. It works offline, has no sign-up, and keeps your accounts on your phone.
 
-## Get started
+<p>
+  <img src="docs/screenshots/light.png" width="280" alt="Keyring account list in light mode, with blue countdown rings">
+  <img src="docs/screenshots/dark.png" width="280" alt="Keyring account list in dark mode, with yellow countdown rings">
+</p>
 
-1. Install dependencies
+The accounts in these screenshots are fake.
 
-   ```bash
-   npm install
-   ```
+## Features
 
-2. Start the app
+- **Time-based codes** that follow RFC 6238: SHA-1, SHA-256 and SHA-512, with 6 to 8 digits
+- **Add accounts** by scanning a QR code or typing the setup key
+- **Import from Google Authenticator** using its export QR codes
+- **Countdown ring** that turns from blue to yellow to red as a code runs out
+- **Tap to copy**, hold for a menu, or hold and drag to reorder
+- **Optional lock** with Face ID, fingerprint or the device passcode
+- **Encrypted backups** protected by a passphrase
+- **Light and dark mode**
 
-   ```bash
-   npx expo start
-   ```
+## Security
 
-In the output, you'll find options to open the app in a
+- Accounts are stored with `expo-secure-store` (the Keychain on iOS).
+- The app has no server, no analytics and no network requests of its own.
+- Backups are encrypted with XChaCha20-Poly1305, using a key made from your passphrase with scrypt.
+- A lost backup passphrase can't be recovered.
+- On Android, the app asks the system to block screenshots.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+This is a personal project and has not had an independent security audit. Keep recovery codes for your important accounts, and don't make Keyring the only place your accounts are stored.
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Status
 
-## Get a fresh project
+Keyring runs on an iPhone. The Android version is set up but has not been tested on a device yet.
 
-When you're ready, run:
+## Run it
+
+You need Node.js, plus Xcode for iOS or the Android SDK for Android.
 
 ```bash
-npm run reset-project
+npm install
+npx expo run:ios
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Use `npx expo run:android` for Android. To install it on your own phone for free, follow [INSTALL.md](INSTALL.md). Use your own bundle identifier in `app.json`.
 
-### Other setup steps
+> **Deleting the app can delete its accounts.** Export a backup first.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Checks
 
-## Learn more
+```bash
+npm test
+npm run lint
+npx tsc --noEmit
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+## Built with
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+Expo SDK 58, React Native, TypeScript, Expo Router, Reanimated, Gesture Handler, `otpauth` and the `noble` cryptography libraries.
 
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+| Folder | What's inside |
+|---|---|
+| `app/` | Screens and navigation |
+| `src/` | Codes, storage, backup, lock and import logic, plus components |
+| `__tests__/` | Unit tests |
