@@ -11,21 +11,39 @@ function accountKey(id: string): string {
 
 async function readIndex(): Promise<string[]> {
   const raw = await SecureStore.getItemAsync(INDEX_KEY);
-  return raw ? (JSON.parse(raw) as string[]) : [];
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.every((id) => typeof id === "string")) {
+      return parsed;
+    }
+  } catch {
+    // fall through to the error below
+  }
+  throw new Error("Couldn't read your account list.");
 }
 
 async function writeIndex(ids: string[]): Promise<void> {
   await SecureStore.setItemAsync(INDEX_KEY, JSON.stringify(ids));
 }
 
-export async function listAccounts(): Promise<Account[]> {
+export type AccountList = { accounts: Account[]; unreadable: number };
+
+export async function listAccounts(): Promise<AccountList> {
   const ids = await readIndex();
   const accounts: Account[] = [];
+  let unreadable = 0;
   for (const id of ids) {
     const raw = await SecureStore.getItemAsync(accountKey(id));
-    if (raw) accounts.push(JSON.parse(raw) as Account);
+    if (!raw) continue;
+    try {
+      accounts.push(JSON.parse(raw) as Account);
+    } catch {
+      // Leave the corrupt entry untouched; surface the count to the UI.
+      unreadable += 1;
+    }
   }
-  return accounts;
+  return { accounts, unreadable };
 }
 
 export async function getAccount(id: string): Promise<Account | null> {
@@ -36,7 +54,7 @@ export async function getAccount(id: string): Promise<Account | null> {
 export async function addAccount(
   data: Omit<Account, "id" | "createdAt">,
 ): Promise<Account> {
-  const existing = await listAccounts();
+  const existing = (await listAccounts()).accounts;
   const isDuplicate = existing.some(
     (a) =>
       a.issuer === data.issuer && a.label === data.label && a.secret === data.secret,

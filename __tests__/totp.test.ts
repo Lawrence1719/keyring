@@ -24,7 +24,7 @@ function rfcAccount(overrides: Partial<Account> = {}): Account {
 }
 
 describe("generateCode — RFC 6238 test vectors (SHA1, 8 digits, period 30)", () => {
-  const vectors: Array<[unixSeconds: number, code: string]> = [
+  const vectors: [unixSeconds: number, code: string][] = [
     [59, "94287082"],
     [1111111109, "07081804"],
     [1111111111, "14050471"],

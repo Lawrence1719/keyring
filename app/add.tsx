@@ -1,8 +1,8 @@
 import { router } from "expo-router";
+import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
 import {
   KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -23,6 +23,7 @@ type Errors = { label?: string; secret?: string; period?: string; form?: string 
 
 export default function AddScreen() {
   const colors = useColors();
+  const headerHeight = useHeaderHeight();
   const [showManual, setShowManual] = useState(false);
   const [issuer, setIssuer] = useState("");
   const [label, setLabel] = useState("");
@@ -46,6 +47,7 @@ export default function AddScreen() {
     const periodNum = Number(period);
     if (!Number.isInteger(periodNum) || periodNum <= 0) {
       next.period = "Period must be a whole number of seconds, e.g. 30.";
+      setAdvanced(true);
     }
     setErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -79,9 +81,14 @@ export default function AddScreen() {
   return (
     <KeyboardAvoidingView
       style={[styles.screen, { backgroundColor: colors.background }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior="padding"
+      keyboardVerticalOffset={headerHeight}
     >
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        contentInsetAdjustmentBehavior="automatic"
+      >
         <Pressable
           style={[styles.choice, { backgroundColor: colors.card }]}
           onPress={() => router.push("/scan")}
@@ -120,7 +127,7 @@ export default function AddScreen() {
               style={inputStyle}
               value={label}
               onChangeText={setLabel}
-              placeholder="e.g. rence@example.com"
+              placeholder="e.g. name@example.com"
               placeholderTextColor={colors.muted}
               autoCapitalize="none"
               autoCorrect={false}
@@ -244,7 +251,7 @@ export default function AddScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, gap: 12 },
+  content: { padding: 16, paddingBottom: 32, gap: 12 },
   choice: { borderRadius: 12, padding: 16, gap: 4 },
   choiceTitle: { fontSize: 17, fontWeight: "600" },
   choiceHint: { fontSize: 14 },

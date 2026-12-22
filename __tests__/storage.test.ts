@@ -50,19 +50,19 @@ describe("storage", () => {
     expect(account.id).toBeTruthy();
     expect(account.createdAt).toBeGreaterThan(0);
     expect(await getAccount(account.id)).toEqual(account);
-    expect(await listAccounts()).toEqual([account]);
+    expect(await listAccounts()).toEqual({ accounts: [account], unreadable: 0 });
   });
 
   test("refuses duplicates with the same issuer, label and secret", async () => {
     await addAccount(data);
     await expect(addAccount(data)).rejects.toThrow(/already/);
-    expect(await listAccounts()).toHaveLength(1);
+    expect((await listAccounts()).accounts).toHaveLength(1);
   });
 
   test("allows same secret with a different label", async () => {
     await addAccount(data);
     await addAccount({ ...data, label: "other@example.com" });
-    expect(await listAccounts()).toHaveLength(2);
+    expect((await listAccounts()).accounts).toHaveLength(2);
   });
 
   test("skips index entries whose account key is missing", async () => {
@@ -71,7 +71,26 @@ describe("storage", () => {
       "acct_index",
       JSON.stringify(["ghost-id", account.id]),
     );
-    expect(await listAccounts()).toEqual([account]);
+    expect(await listAccounts()).toEqual({ accounts: [account], unreadable: 0 });
+  });
+
+  test("keeps healthy accounts when one entry is corrupt, without rewriting it", async () => {
+    const healthy = await addAccount(data);
+    await SecureStore.setItemAsync("acct_corrupt", "{not valid json");
+    await SecureStore.setItemAsync(
+      "acct_index",
+      JSON.stringify([healthy.id, "corrupt"]),
+    );
+    expect(await listAccounts()).toEqual({ accounts: [healthy], unreadable: 1 });
+    expect(await SecureStore.getItemAsync("acct_corrupt")).toBe("{not valid json");
+    expect(await SecureStore.getItemAsync("acct_index")).toBe(
+      JSON.stringify([healthy.id, "corrupt"]),
+    );
+  });
+
+  test("a corrupt index fails with a readable error instead of crashing", async () => {
+    await SecureStore.setItemAsync("acct_index", "not json");
+    await expect(listAccounts()).rejects.toThrow(/read your account list/);
   });
 
   test("update persists changes", async () => {
@@ -85,13 +104,16 @@ describe("storage", () => {
     const second = await addAccount({ ...data, label: "second" });
     await deleteAccount(first.id);
     expect(await getAccount(first.id)).toBeNull();
-    expect(await listAccounts()).toEqual([second]);
+    expect((await listAccounts()).accounts).toEqual([second]);
   });
 
   test("reorder persists display order", async () => {
     const first = await addAccount(data);
     const second = await addAccount({ ...data, label: "second" });
     await reorder([second.id, first.id]);
-    expect((await listAccounts()).map((a) => a.id)).toEqual([second.id, first.id]);
+    expect((await listAccounts()).accounts.map((a) => a.id)).toEqual([
+      second.id,
+      first.id,
+    ]);
   });
 });

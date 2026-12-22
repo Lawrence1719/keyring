@@ -1,7 +1,15 @@
 import * as Clipboard from "expo-clipboard";
 import { Link, Stack, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { FlatList, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 
 import { useColors } from "@/components/use-colors";
 import { listAccounts } from "@/storage";
@@ -16,6 +24,8 @@ function splitCode(code: string): string {
 export default function AccountListScreen() {
   const colors = useColors();
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [unreadable, setUnreadable] = useState(0);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [now, setNow] = useState(() => Date.now());
   const [copied, setCopied] = useState(false);
 
@@ -30,14 +40,24 @@ export default function AccountListScreen() {
     return () => clearTimeout(timer);
   }, [copied]);
 
+  const load = useCallback(() => {
+    listAccounts()
+      .then((result) => {
+        setAccounts(result.accounts);
+        setUnreadable(result.unreadable);
+        setLoadState("ready");
+      })
+      .catch(() => setLoadState("error"));
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
-      listAccounts().then(setAccounts);
-    }, []),
+      load();
+    }, [load]),
   );
 
-  async function copyCode(account: Account) {
-    await Clipboard.setStringAsync(generateCode(account, now));
+  async function copyCode(account: Account, nowMs: number) {
+    await Clipboard.setStringAsync(generateCode(account, nowMs));
     setCopied(true);
   }
 
@@ -46,19 +66,48 @@ export default function AccountListScreen() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Link href="/settings" style={{ color: colors.accent, fontSize: 17 }}>
-              Settings
-            </Link>
+            <View style={styles.headerButtons}>
+              <Link href="/add" style={{ color: colors.accent, fontSize: 24 }}>
+                +
+              </Link>
+              <Link href="/settings" style={{ color: colors.accent, fontSize: 17 }}>
+                Settings
+              </Link>
+            </View>
           ),
         }}
       />
-      {accounts.length === 0 ? (
-        <View style={styles.empty}>
+      {loadState === "loading" ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.accent} />
+        </View>
+      ) : loadState === "error" ? (
+        <View style={styles.center}>
+          <Text style={[styles.emptyText, { color: colors.text }]}>
+            Couldn&apos;t read your accounts.
+          </Text>
+          <Pressable
+            style={[styles.addButton, { backgroundColor: colors.accent }]}
+            onPress={() => {
+              setLoadState("loading");
+              load();
+            }}
+          >
+            <Text style={styles.addButtonText}>Retry</Text>
+          </Pressable>
+        </View>
+      ) : accounts.length === 0 ? (
+        <View style={styles.center}>
           <Text style={[styles.emptyText, { color: colors.muted }]}>
             No accounts yet
           </Text>
           <Link href="/add" asChild>
-            <Pressable style={[styles.addButton, { backgroundColor: colors.accent }]}>
+            <Pressable
+              style={StyleSheet.flatten([
+                styles.addButton,
+                { backgroundColor: colors.accent },
+              ])}
+            >
               <Text style={styles.addButtonText}>Add account</Text>
             </Pressable>
           </Link>
@@ -67,12 +116,22 @@ export default function AccountListScreen() {
         <FlatList
           data={accounts}
           keyExtractor={(account) => account.id}
+          contentInsetAdjustmentBehavior="automatic"
           contentContainerStyle={styles.list}
+          ListHeaderComponent={
+            unreadable > 0 ? (
+              <Text style={[styles.warning, { color: colors.danger }]}>
+                {unreadable === 1
+                  ? "1 account couldn't be read."
+                  : `${unreadable} accounts couldn't be read.`}
+              </Text>
+            ) : undefined
+          }
           renderItem={({ item }) => {
             const remaining = secondsRemaining(item.period, now);
             return (
               <Pressable
-                onPress={() => copyCode(item)}
+                onPress={() => copyCode(item, Date.now())}
                 style={[styles.row, { backgroundColor: colors.card }]}
               >
                 <View style={styles.rowTop}>
@@ -117,9 +176,11 @@ export default function AccountListScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  headerButtons: { flexDirection: "row", alignItems: "center", gap: 16 },
   list: { padding: 16, gap: 12 },
-  empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
   emptyText: { fontSize: 17 },
+  warning: { fontSize: 14 },
   addButton: {
     paddingHorizontal: 24,
     paddingVertical: 12,

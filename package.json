@@ -49,7 +49,7 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint",
+    "lint": "expo lint app src __tests__ --max-warnings 0",
     "test": "jest --passWithNoTests"
   },
   "jest": {
