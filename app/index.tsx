@@ -39,6 +39,8 @@ export default function AccountListScreen() {
   const [actionError, setActionError] = useState<string | null>(null);
   const orderRef = useRef<string[]>([]);
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const pendingSavesRef = useRef(0);
+  const moveGenerationRef = useRef(0);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -75,10 +77,34 @@ export default function AccountListScreen() {
 
   function persistOrder(order: string[]) {
     // Serialize writes so a slow earlier save can never overwrite a newer one.
+    pendingSavesRef.current += 1;
     saveChainRef.current = saveChainRef.current
       .catch(() => {})
       .then(() => reorder(order))
-      .catch((error: unknown) => setActionError((error as Error).message));
+      .then(
+        () => {
+          pendingSavesRef.current -= 1;
+        },
+        (error: unknown) => {
+          pendingSavesRef.current -= 1;
+          setActionError((error as Error).message);
+          if (pendingSavesRef.current > 0) return;
+          const generation = moveGenerationRef.current;
+          listAccounts()
+            .then((result) => {
+              if (
+                moveGenerationRef.current !== generation ||
+                pendingSavesRef.current > 0
+              ) {
+                return;
+              }
+              orderRef.current = result.accounts.map((account) => account.id);
+              setAccounts(result.accounts);
+              setUnreadable(result.unreadable);
+            })
+            .catch(() => {});
+        },
+      );
   }
 
   function moveAccount(id: string, direction: -1 | 1) {
@@ -86,6 +112,8 @@ export default function AccountListScreen() {
     const index = order.indexOf(id);
     const target = index + direction;
     if (index === -1 || target < 0 || target >= order.length) return;
+    moveGenerationRef.current += 1;
+    setActionError(null);
     const next = [...order];
     [next[index], next[target]] = [next[target], next[index]];
     orderRef.current = next;
@@ -222,36 +250,40 @@ export default function AccountListScreen() {
             const remaining = secondsRemaining(item.period, now);
             const name = item.issuer || item.label;
             return (
-              <Pressable
-                onPress={() => copyCode(item, Date.now())}
-                style={[styles.row, { backgroundColor: colors.card }]}
-              >
-                <View style={styles.rowTop}>
-                  <View style={styles.rowLabels}>
-                    <Text style={[styles.issuer, { color: colors.text }]} numberOfLines={1}>
-                      {name}
-                    </Text>
-                    {item.issuer ? (
-                      <Text style={[styles.label, { color: colors.muted }]} numberOfLines={1}>
-                        {item.label}
+              <View style={[styles.row, { backgroundColor: colors.card }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Copy code for ${name}`}
+                  onPress={() => copyCode(item, Date.now())}
+                  style={styles.copyArea}
+                >
+                  <View style={styles.rowTop}>
+                    <View style={styles.rowLabels}>
+                      <Text style={[styles.issuer, { color: colors.text }]} numberOfLines={1}>
+                        {name}
                       </Text>
-                    ) : null}
+                      {item.issuer ? (
+                        <Text style={[styles.label, { color: colors.muted }]} numberOfLines={1}>
+                          {item.label}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Text style={[styles.code, { color: colors.accent }]}>
+                      {splitCode(generateCode(item, now))}
+                    </Text>
                   </View>
-                  <Text style={[styles.code, { color: colors.accent }]}>
-                    {splitCode(generateCode(item, now))}
-                  </Text>
-                </View>
-                <View style={[styles.barTrack, { backgroundColor: colors.border }]}>
-                  <View
-                    style={[
-                      styles.barFill,
-                      {
-                        backgroundColor: colors.accent,
-                        width: `${(remaining / item.period) * 100}%`,
-                      },
-                    ]}
-                  />
-                </View>
+                  <View style={[styles.barTrack, { backgroundColor: colors.border }]}>
+                    <View
+                      style={[
+                        styles.barFill,
+                        {
+                          backgroundColor: colors.accent,
+                          width: `${(remaining / item.period) * 100}%`,
+                        },
+                      ]}
+                    />
+                  </View>
+                </Pressable>
                 <View style={styles.rowControls}>
                   <Pressable
                     accessibilityRole="button"
@@ -266,6 +298,7 @@ export default function AccountListScreen() {
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`Move ${name} up`}
+                        accessibilityState={{ disabled: index === 0 }}
                         style={styles.controlButton}
                         disabled={index === 0}
                         onPress={() => moveAccount(item.id, -1)}
@@ -282,6 +315,7 @@ export default function AccountListScreen() {
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`Move ${name} down`}
+                        accessibilityState={{ disabled: index === accounts.length - 1 }}
                         style={styles.controlButton}
                         disabled={index === accounts.length - 1}
                         onPress={() => moveAccount(item.id, 1)}
@@ -303,7 +337,7 @@ export default function AccountListScreen() {
                     </View>
                   )}
                 </View>
-              </Pressable>
+              </View>
             );
           }}
         />
@@ -347,6 +381,7 @@ const styles = StyleSheet.create({
   },
   addButtonText: { color: "#FFFFFF", fontSize: 17, fontWeight: "600" },
   row: { borderRadius: 12, padding: 14, gap: 10 },
+  copyArea: { gap: 10 },
   rowTop: {
     flexDirection: "row",
     alignItems: "center",
