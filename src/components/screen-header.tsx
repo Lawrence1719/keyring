@@ -27,6 +27,7 @@ export function ScreenHeader({
               accessibilityRole="header"
               style={[styles.homeTitle, { color: titleColor }]}
               numberOfLines={1}
+              maxFontSizeMultiplier={1.5}
             >
               {title}
             </Text>
@@ -63,6 +64,7 @@ export function ScreenHeader({
               accessibilityRole="header"
               style={[styles.title, { color: titleColor }]}
               numberOfLines={1}
+              maxFontSizeMultiplier={1.5}
             >
               {title}
             </Text>
