@@ -1,12 +1,5 @@
-import {
-  GestureDetector,
-  ScrollView,
-  usePanGesture,
-} from "react-native-gesture-handler";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
-  scrollTo,
-  useAnimatedRef,
-  useAnimatedScrollHandler,
   useAnimatedStyle,
   useFrameCallback,
   useReducedMotion,
@@ -21,7 +14,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { StyleSheet, type LayoutChangeEvent, type ViewInstance } from "react-native";
+import { ScrollView, StyleSheet, type LayoutChangeEvent, type ViewInstance } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
@@ -102,7 +95,7 @@ export const AccountList = forwardRef<
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const dragEnabled = !searching && accounts.length > 1;
-  const scrollRef = useAnimatedRef<React.ComponentRef<typeof ScrollView>>();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const heightsRef = useRef<number[]>([]);
   useEffect(() => {
     heightsRef.current.length = accounts.length;
@@ -149,6 +142,10 @@ export const AccountList = forwardRef<
     return 0;
   }
 
+  function scrollToY(y: number) {
+    scrollRef.current?.scrollTo({ y, animated: false });
+  }
+
   const autoScroll = useFrameCallback((frame) => {
     "worklet";
     const speed = edgeVelocity.get();
@@ -158,7 +155,7 @@ export const AccountList = forwardRef<
     const next = Math.min(Math.max(scrollY.get() + speed * dt, 0), max);
     if (next !== scrollY.get()) {
       scrollY.set(next);
-      scrollTo(scrollRef, 0, next, false);
+      scheduleOnRN(scrollToY, next);
     }
     applyDistance(dragIndex.get());
   }, false);
@@ -266,12 +263,6 @@ export const AccountList = forwardRef<
     [autoScroll, edgeVelocity, dragIndex, targetIndex, translation, maxAbs, lift],
   );
 
-  const scrollHandler = useAnimatedScrollHandler({
-    onScroll: (event) => {
-      scrollY.set(event.contentOffset.y);
-    },
-  });
-
   function setHeight(index: number, height: number) {
     heightsRef.current[index] = height;
     heights.set([...heightsRef.current]);
@@ -287,7 +278,9 @@ export const AccountList = forwardRef<
   return (
     <ScrollView
       ref={scrollRef}
-      onScroll={scrollHandler}
+      onScroll={(event) => {
+        scrollY.set(event.nativeEvent.contentOffset.y);
+      }}
       scrollEventThrottle={16}
       keyboardShouldPersistTaps="handled"
       onLayout={measureViewport}
