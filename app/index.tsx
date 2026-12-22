@@ -7,6 +7,7 @@ import {
   BackHandler,
   FlatList,
   Keyboard,
+  PixelRatio,
   Platform,
   Pressable,
   StyleSheet,
@@ -25,6 +26,7 @@ import { Icon } from "@/components/icon";
 import { ScreenHeader } from "@/components/screen-header";
 import { useToast } from "@/components/toast";
 import { scrim, useColors } from "@/components/use-colors";
+import { isLocked } from "@/lock";
 import { listAccounts, reorder } from "@/storage";
 import { generateCode, secondsRemaining } from "@/totp";
 import type { Account } from "@/types";
@@ -66,6 +68,22 @@ export default function AccountListScreen() {
   const pendingSavesRef = useRef(0);
   const moveGenerationRef = useRef(0);
   const tagRefs = useRef<Record<string, ViewInstance | null>>({});
+  const keyboardOpenRef = useRef(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const show = Keyboard.addListener(showEvent, () => {
+      keyboardOpenRef.current = true;
+    });
+    const hide = Keyboard.addListener(hideEvent, () => {
+      keyboardOpenRef.current = false;
+    });
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -175,24 +193,34 @@ export default function AccountListScreen() {
     : accounts;
 
   function openMenu(account: Account, index: number) {
+    const keyboardWasOpen = keyboardOpenRef.current;
     Keyboard.dismiss();
     const node = tagRefs.current[account.id];
     if (!node) return;
-    // Wait for the keyboard to finish dismissing before measuring.
-    setTimeout(() => {
-      node.measureInWindow((x, y, width, height) => {
-        const rows = searching ? 2 : 4;
-        const menuHeight = rows * MENU_ROW + (rows - 1);
-        const safe = insetsRef.current;
-        const win = windowRef.current;
-        const bottomLimit = win.height - safe.bottom - 8;
-        const topLimit = safe.top + 8;
-        let top = y + height + 8;
-        if (top + menuHeight > bottomLimit) top = y - 8 - menuHeight;
-        top = Math.min(Math.max(top, topLimit), Math.max(topLimit, bottomLimit - menuHeight));
-        setMenu({ id: account.id, index, top, left: x, width });
-      });
-    }, 300);
+    // Wait for the keyboard to finish dismissing before measuring, but only
+    // when it was actually open.
+    setTimeout(
+      () => {
+        if (AppState.currentState !== "active" || isLocked()) return;
+        node.measureInWindow((x, y, width, height) => {
+          const rows = searching ? 2 : 4;
+          const rowHeight = Math.max(
+            MENU_ROW,
+            Math.ceil(16 * PixelRatio.getFontScale() * 1.25),
+          );
+          const menuHeight = rows * rowHeight + (rows - 1);
+          const safe = insetsRef.current;
+          const win = windowRef.current;
+          const bottomLimit = win.height - safe.bottom - 8;
+          const topLimit = safe.top + 8;
+          let top = y + height + 8;
+          if (top + menuHeight > bottomLimit) top = y - 8 - menuHeight;
+          top = Math.min(Math.max(top, topLimit), Math.max(topLimit, bottomLimit - menuHeight));
+          setMenu({ id: account.id, index, top, left: x, width });
+        });
+      },
+      keyboardWasOpen ? 300 : 0,
+    );
   }
 
   const menuAccount = menu ? accounts.find((account) => account.id === menu.id) : undefined;
