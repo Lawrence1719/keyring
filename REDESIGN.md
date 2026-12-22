@@ -58,11 +58,11 @@ This section fixes the misaligned buttons the owner reported.
 - **Side margin:** 16 on every screen. Header buttons, search box, tags, cards and full-width buttons outside cards share the same left and right edges.
 - **Card padding:** 16. Everything inside a card lines up on that edge.
 - **Gaps:** 12 between tags and cards, 8 between a field label and its field.
-- **Corners:** cards 16, buttons 14, text fields and options 12. Tags: left corners 48, right corners 16.
+- **Corners:** cards 16, buttons 14, text fields and options 12. Tags: left corners 44, right corners 16.
 - **Buttons:** at least 52 tall, full width of their container, text centered, 17 semibold.
 - **Touch targets:** at least 44 x 44, including text-only buttons.
 - **Text fields:** at least 48 tall, 1 px `inputBorder`, 16 text.
-- **Type:** system font. Screen title 22 bold on Keyring and 20 semibold elsewhere, account name 17 semibold, body 16, secondary 14. Codes: 30 semibold, Menlo on iOS and monospace on Android.
+- **Type:** system font. Screen title 22 bold on Keyring and 20 semibold elsewhere, account name 17 semibold, body 16, secondary 14. Codes: 26 semibold, Menlo on iOS and monospace on Android.
 - Use minimum heights, never fixed heights, on anything with text, so larger iPhone text sizes don't cut it off.
 - No font characters as icons (`+`, `↑`, `↓`). Use `SymbolView`.
 
@@ -111,7 +111,7 @@ Removing the native header affects existing code: `useHeaderHeight()` in `app/ad
 
 ## 7. Keyring screen (`app/index.tsx`)
 
-**Tag** (one per account): `card` background, minimum height 96, corners from section 4, 16 right padding. Left to right: countdown ring, 12 gap, then account name, label (when there is an issuer) and code stacked. Names and labels are one line, cut with "…". The code stays on one line and shrinks to fit (`adjustsFontSizeToFit`), including 8-digit codes. Keep the current code spacing from `splitCode`. All tags look the same.
+**Tag** (one per account): `card` background, minimum height 84, corners from section 4, 16 side padding, 8 above and below. Left to right: countdown ring, 12 gap, then account name, label (when there is an issuer and the label isn't empty) and code stacked. Names and labels are one line, cut with "…". The code stays on one line and shrinks to fit (`adjustsFontSizeToFit`), including 8-digit codes. Keep the current code spacing from `splitCode`. All tags look the same.
 
 **Countdown ring:** 44 across, 4 thick, the hole filled with `background` so it looks like a hole in the tag. `soft` track, `accent` for the time left, emptying clockwise from the top. Build it from two clipped half circles that rotate; no SVG package. Drive it from the screen's existing one-second clock and `secondsRemaining(item.period, now)`, so accounts with other periods stay correct. No separate timer per tag. It replaces the bar. Hide it from screen readers.
 

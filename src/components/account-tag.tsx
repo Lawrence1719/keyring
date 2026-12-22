@@ -52,6 +52,7 @@ export const AccountTag = memo(function AccountTag({
   );
   const remaining = secondsRemaining(period, now);
   const name = account.issuer || account.label;
+  const label = account.issuer ? account.label.trim() : "";
 
   return (
     <Pressable
@@ -60,9 +61,7 @@ export const AccountTag = memo(function AccountTag({
       }}
       accessibilityRole="button"
       accessibilityLabel={
-        account.issuer
-          ? `Copy code for ${account.issuer}, ${account.label}`
-          : `Copy code for ${account.label}`
+        label ? `Copy code for ${name}, ${label}` : `Copy code for ${name}`
       }
       accessibilityValue={{ text: code }}
       accessibilityActions={[
@@ -112,9 +111,9 @@ export const AccountTag = memo(function AccountTag({
         <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
           {name}
         </Text>
-        {account.issuer ? (
+        {label ? (
           <Text style={[styles.label, { color: colors.muted }]} numberOfLines={1}>
-            {account.label}
+            {label}
           </Text>
         ) : null}
         <Text
@@ -131,23 +130,23 @@ export const AccountTag = memo(function AccountTag({
 
 const styles = StyleSheet.create({
   tag: {
-    minHeight: 96,
+    minHeight: 84,
     borderWidth: 2,
     borderRadius: 16,
-    borderTopLeftRadius: 48,
-    borderBottomLeftRadius: 48,
+    borderTopLeftRadius: 44,
+    borderBottomLeftRadius: 44,
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
     paddingLeft: 16,
     paddingRight: 16,
-    paddingVertical: 12,
+    paddingVertical: 8,
   },
-  tagText: { flex: 1, gap: 2 },
+  tagText: { flex: 1 },
   name: { fontSize: 17, fontWeight: "600" },
   label: { fontSize: 14 },
   code: {
-    fontSize: 30,
+    fontSize: 26,
     fontFamily: Platform.select({ ios: "Menlo", default: "monospace" }),
     fontWeight: "600",
   },
