@@ -210,6 +210,7 @@ export default function RootLayout() {
               <Stack.Screen name="account/[id]" options={{ title: "Account" }} />
               <Stack.Screen name="settings" options={{ title: "Settings" }} />
               <Stack.Screen name="backup" options={{ title: "Backup" }} />
+              <Stack.Screen name="import-google" options={{ title: "Google Authenticator" }} />
             </Stack>
           </ToastProvider>
         </ThemeProvider>

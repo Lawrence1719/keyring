@@ -157,6 +157,27 @@ export default function AddScreen() {
           </Card>
         </Pressable>
 
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Import from Google Authenticator"
+          onPress={() => router.push("/import-google")}
+          style={({ pressed }) => pressed && styles.pressed}
+        >
+          <Card style={styles.choice}>
+            <View style={[styles.choiceIcon, { backgroundColor: colors.soft }]}>
+              <Icon name="import" color={colors.text} />
+            </View>
+            <View style={styles.choiceText}>
+              <Text style={[styles.choiceTitle, { color: colors.text }]}>
+                Import from Google Authenticator
+              </Text>
+              <Text style={[styles.choiceHint, { color: colors.muted }]}>
+                Bring in all your accounts at once
+              </Text>
+            </View>
+          </Card>
+        </Pressable>
+
         {manualOpen ? (
           <Card style={styles.form}>
             <TextField
