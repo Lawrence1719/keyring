@@ -249,11 +249,17 @@ export default function AccountListScreen() {
           renderItem={({ item, index }) => {
             const remaining = secondsRemaining(item.period, now);
             const name = item.issuer || item.label;
+            const code = generateCode(item, now);
             return (
               <View style={[styles.row, { backgroundColor: colors.card }]}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Copy code for ${name}`}
+                  accessibilityLabel={
+                    item.issuer
+                      ? `Copy code for ${item.issuer}, ${item.label}`
+                      : `Copy code for ${item.label}`
+                  }
+                  accessibilityValue={{ text: code }}
                   onPress={() => copyCode(item, Date.now())}
                   style={styles.copyArea}
                 >
@@ -269,7 +275,7 @@ export default function AccountListScreen() {
                       ) : null}
                     </View>
                     <Text style={[styles.code, { color: colors.accent }]}>
-                      {splitCode(generateCode(item, now))}
+                      {splitCode(code)}
                     </Text>
                   </View>
                   <View style={[styles.barTrack, { backgroundColor: colors.border }]}>

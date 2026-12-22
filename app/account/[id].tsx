@@ -13,6 +13,7 @@ import {
 } from "react-native";
 
 import { useColors } from "@/components/use-colors";
+import { isLocked } from "@/lock";
 import { deleteAccount, getAccount, updateAccount } from "@/storage";
 import type { Account } from "@/types";
 
@@ -69,7 +70,7 @@ export default function AccountScreen() {
   }
 
   async function doDelete() {
-    if (!account) return;
+    if (!account || isLocked()) return;
     setDeleting(true);
     try {
       await deleteAccount(account.id);

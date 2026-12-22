@@ -3,11 +3,14 @@ import * as SecureStore from "expo-secure-store";
 import {
   BACKGROUND_LOCK_MS,
   LOCK_SETTING_KEY,
+  isLocked,
   onLockSettingChanged,
   readLockSetting,
+  setLockedState,
   shouldLock,
   writeLockSetting,
 } from "../src/lock";
+import { addAccount, deleteAccount, listAccounts } from "../src/storage";
 
 jest.mock("expo-secure-store", () => {
   const store = new Map<string, string>();
@@ -21,6 +24,11 @@ jest.mock("expo-secure-store", () => {
     }),
     __clear: () => store.clear(),
   };
+});
+
+jest.mock("expo-crypto", () => {
+  let counter = 0;
+  return { randomUUID: jest.fn(() => `uuid-${++counter}`) };
 });
 
 const mockStore = SecureStore as unknown as { __clear: () => void };
@@ -144,5 +152,47 @@ describe("lock setting storage", () => {
     unsubscribe();
     await writeLockSetting("off");
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("shared lock state", () => {
+  test("starts locked and follows setLockedState", () => {
+    expect(isLocked()).toBe(true);
+    setLockedState(false);
+    expect(isLocked()).toBe(false);
+    setLockedState(true);
+    expect(isLocked()).toBe(true);
+  });
+
+  test("a delete tapped while locked is refused", async () => {
+    setLockedState(false);
+    const account = await addAccount({
+      issuer: "GitHub",
+      label: "rence@example.com",
+      secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      algorithm: "SHA1",
+      digits: 6,
+      period: 30,
+    });
+    setLockedState(true);
+    await deleteAccount(account.id);
+    expect((await listAccounts()).accounts).toEqual([account]);
+  });
+
+  test("the same delete succeeds once unlocked", async () => {
+    setLockedState(false);
+    const account = await addAccount({
+      issuer: "GitHub",
+      label: "rence@example.com",
+      secret: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
+      algorithm: "SHA1",
+      digits: 6,
+      period: 30,
+    });
+    setLockedState(true);
+    await deleteAccount(account.id);
+    setLockedState(false);
+    await deleteAccount(account.id);
+    expect((await listAccounts()).accounts).toEqual([]);
   });
 });

@@ -1,6 +1,7 @@
 import { randomUUID } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 
+import { isLocked } from "./lock";
 import type { Account } from "./types";
 
 const INDEX_KEY = "acct_index";
@@ -102,6 +103,8 @@ export async function updateAccount(account: Account): Promise<void> {
 }
 
 export async function deleteAccount(id: string): Promise<void> {
+  // A delete alert can outlive the lock engaging; refuse while locked.
+  if (isLocked()) return;
   await SecureStore.deleteItemAsync(accountKey(id));
   await writeIndex((await readIndex()).filter((existing) => existing !== id));
 }

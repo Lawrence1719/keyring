@@ -18,6 +18,18 @@ export function shouldLock(options: {
   return options.nowMs - options.backgroundedAt > BACKGROUND_LOCK_MS;
 }
 
+// Shared current lock state, read at action time (e.g. a stale delete alert).
+// Starts locked so nothing can act before the layout has decided.
+let lockedState = true;
+
+export function isLocked(): boolean {
+  return lockedState;
+}
+
+export function setLockedState(locked: boolean): void {
+  lockedState = locked;
+}
+
 export async function readLockSetting(): Promise<LockSetting | null> {
   try {
     const raw = await SecureStore.getItemAsync(LOCK_SETTING_KEY);

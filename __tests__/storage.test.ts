@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 
+import { setLockedState } from "../src/lock";
 import {
   addAccount,
   deleteAccount,
@@ -42,6 +43,7 @@ const data: Omit<Account, "id" | "createdAt"> = {
 
 beforeEach(() => {
   mockStore.__clear();
+  setLockedState(false);
 });
 
 describe("storage", () => {

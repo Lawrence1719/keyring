@@ -1,9 +1,11 @@
 import * as LocalAuthentication from "expo-local-authentication";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
+import * as ScreenCapture from "expo-screen-capture";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AppState,
   Keyboard,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -16,6 +18,7 @@ import { useColors } from "@/components/use-colors";
 import {
   onLockSettingChanged,
   readLockSetting,
+  setLockedState,
   shouldLock,
   type LockSetting,
 } from "@/lock";
@@ -68,6 +71,7 @@ export default function RootLayout() {
         nowMs: Date.now(),
       });
       lockedRef.current = lock;
+      setLockedState(lock);
       setLocked(lock);
       if (lock) setAuthError(null);
     });
@@ -96,6 +100,13 @@ export default function RootLayout() {
     refreshSecurity();
   }, [refreshSecurity]);
 
+  // Android only: FLAG_SECURE blanks the recent-apps preview on every screen.
+  // On iOS this would block screenshots, which we don't want.
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    void ScreenCapture.preventScreenCaptureAsync();
+  }, []);
+
   const authenticate = useCallback(async () => {
     if (authenticatingRef.current) return;
     authenticatingRef.current = true;
@@ -108,6 +119,7 @@ export default function RootLayout() {
       });
       if (result.success) {
         lockedRef.current = false;
+        setLockedState(false);
         promptedRef.current = false;
         setLocked(false);
         setAuthError(null);
@@ -140,6 +152,7 @@ export default function RootLayout() {
       });
       if (lock && !lockedRef.current) {
         lockedRef.current = true;
+        setLockedState(true);
         setLocked(true);
         setAuthError(null);
       }
