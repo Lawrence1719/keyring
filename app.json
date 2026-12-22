@@ -51,7 +51,8 @@
         }
       ],
       "expo-secure-store",
-      "expo-sharing"
+      "expo-sharing",
+      "./plugins/with-status-bar-fix"
     ],
     "experiments": {
       "typedRoutes": true,
