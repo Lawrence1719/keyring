@@ -117,3 +117,52 @@ describe("storage", () => {
     ]);
   });
 });
+
+describe("storage — corrupt entry shapes", () => {
+  async function seedRaw(id: string, raw: string) {
+    await SecureStore.setItemAsync(`acct_${id}`, raw);
+    await SecureStore.setItemAsync("acct_index", JSON.stringify([id]));
+  }
+
+  test.each([
+    ["null", "null"],
+    ["empty object", "{}"],
+    ["missing secret", JSON.stringify({ ...data, id: "x", createdAt: 1, secret: undefined })],
+    ["wrong algorithm", JSON.stringify({ ...data, id: "x", createdAt: 1, algorithm: "MD5" })],
+    ["wrong digits", JSON.stringify({ ...data, id: "x", createdAt: 1, digits: 5 })],
+    ["bad period", JSON.stringify({ ...data, id: "x", createdAt: 1, period: 0 })],
+  ])("counts %s as unreadable and leaves it untouched", async (_name, raw) => {
+    await seedRaw("bad", raw);
+    expect(await listAccounts()).toEqual({ accounts: [], unreadable: 1 });
+    expect(await SecureStore.getItemAsync("acct_bad")).toBe(raw);
+    expect(await SecureStore.getItemAsync("acct_index")).toBe(JSON.stringify(["bad"]));
+  });
+
+  test("all entries unreadable gives an empty list with the full count", async () => {
+    await SecureStore.setItemAsync("acct_a", "null");
+    await SecureStore.setItemAsync("acct_b", "{}");
+    await SecureStore.setItemAsync("acct_c", "{not json");
+    await SecureStore.setItemAsync("acct_index", JSON.stringify(["a", "b", "c"]));
+    expect(await listAccounts()).toEqual({ accounts: [], unreadable: 3 });
+  });
+
+  test("healthy accounts survive alongside wrong-shape entries", async () => {
+    const healthy = await addAccount(data);
+    await SecureStore.setItemAsync("acct_bad", "{}");
+    await SecureStore.setItemAsync(
+      "acct_index",
+      JSON.stringify([healthy.id, "bad"]),
+    );
+    expect(await listAccounts()).toEqual({ accounts: [healthy], unreadable: 1 });
+  });
+
+  test("getAccount returns null for corrupt data instead of throwing", async () => {
+    await seedRaw("bad", "{not json");
+    expect(await getAccount("bad")).toBeNull();
+    await seedRaw("bad", "null");
+    expect(await getAccount("bad")).toBeNull();
+    await seedRaw("bad", JSON.stringify({ ...data, id: "bad", createdAt: 1, secret: undefined }));
+    expect(await getAccount("bad")).toBeNull();
+    expect(await getAccount("missing")).toBeNull();
+  });
+});

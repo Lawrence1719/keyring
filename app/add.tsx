@@ -1,6 +1,5 @@
 import { router } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Pressable,
@@ -9,6 +8,8 @@ import {
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
+  type TextInstance,
 } from "react-native";
 
 import { useColors } from "@/components/use-colors";
@@ -23,7 +24,8 @@ type Errors = { label?: string; secret?: string; period?: string; form?: string 
 
 export default function AddScreen() {
   const colors = useColors();
-  const headerHeight = useHeaderHeight();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const errorAnchors = useRef<Partial<Record<keyof Errors, TextInstance | null>>>({});
   const [showManual, setShowManual] = useState(false);
   const [issuer, setIssuer] = useState("");
   const [label, setLabel] = useState("");
@@ -50,7 +52,10 @@ export default function AddScreen() {
       setAdvanced(true);
     }
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    if (Object.keys(next).length > 0) {
+      scrollToFirstError(next);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -69,6 +74,22 @@ export default function AddScreen() {
     }
   }
 
+  function scrollToFirstError(next: Errors) {
+    const key = (["label", "secret", "period", "form"] as const).find((k) => next[k]);
+    if (!key) return;
+    requestAnimationFrame(() => {
+      const scroll = scrollRef.current;
+      const anchor = errorAnchors.current[key];
+      const inner = scroll?.getInnerViewRef();
+      if (!scroll || !anchor || !inner) return;
+      anchor.measureLayout(
+        inner,
+        (_x, y) => scroll.scrollTo({ y: Math.max(0, y - 16), animated: true }),
+        () => scroll.scrollToEnd({ animated: true }),
+      );
+    });
+  }
+
   const inputStyle = [
     styles.input,
     {
@@ -82,9 +103,9 @@ export default function AddScreen() {
     <KeyboardAvoidingView
       style={[styles.screen, { backgroundColor: colors.background }]}
       behavior="padding"
-      keyboardVerticalOffset={headerHeight}
     >
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         contentInsetAdjustmentBehavior="automatic"
@@ -133,7 +154,14 @@ export default function AddScreen() {
               autoCorrect={false}
             />
             {errors.label ? (
-              <Text style={[styles.error, { color: colors.danger }]}>{errors.label}</Text>
+              <Text
+                ref={(node) => {
+                  errorAnchors.current.label = node;
+                }}
+                style={[styles.error, { color: colors.danger }]}
+              >
+                {errors.label}
+              </Text>
             ) : null}
 
             <Text style={[styles.fieldLabel, { color: colors.muted }]}>Secret</Text>
@@ -147,7 +175,14 @@ export default function AddScreen() {
               autoCorrect={false}
             />
             {errors.secret ? (
-              <Text style={[styles.error, { color: colors.danger }]}>{errors.secret}</Text>
+              <Text
+                ref={(node) => {
+                  errorAnchors.current.secret = node;
+                }}
+                style={[styles.error, { color: colors.danger }]}
+              >
+                {errors.secret}
+              </Text>
             ) : null}
 
             <Pressable onPress={() => setAdvanced(!advanced)}>
@@ -224,13 +259,27 @@ export default function AddScreen() {
                   placeholderTextColor={colors.muted}
                 />
                 {errors.period ? (
-                  <Text style={[styles.error, { color: colors.danger }]}>{errors.period}</Text>
+                  <Text
+                    ref={(node) => {
+                      errorAnchors.current.period = node;
+                    }}
+                    style={[styles.error, { color: colors.danger }]}
+                  >
+                    {errors.period}
+                  </Text>
                 ) : null}
               </View>
             ) : null}
 
             {errors.form ? (
-              <Text style={[styles.error, { color: colors.danger }]}>{errors.form}</Text>
+              <Text
+                ref={(node) => {
+                  errorAnchors.current.form = node;
+                }}
+                style={[styles.error, { color: colors.danger }]}
+              >
+                {errors.form}
+              </Text>
             ) : null}
 
             <Pressable

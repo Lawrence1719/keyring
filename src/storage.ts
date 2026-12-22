@@ -27,6 +27,24 @@ async function writeIndex(ids: string[]): Promise<void> {
   await SecureStore.setItemAsync(INDEX_KEY, JSON.stringify(ids));
 }
 
+function isAccount(value: unknown): value is Account {
+  if (typeof value !== "object" || value === null) return false;
+  const a = value as Record<string, unknown>;
+  return (
+    typeof a.id === "string" &&
+    typeof a.issuer === "string" &&
+    typeof a.label === "string" &&
+    typeof a.secret === "string" &&
+    a.secret.length > 0 &&
+    (a.algorithm === "SHA1" || a.algorithm === "SHA256" || a.algorithm === "SHA512") &&
+    (a.digits === 6 || a.digits === 7 || a.digits === 8) &&
+    typeof a.period === "number" &&
+    Number.isInteger(a.period) &&
+    a.period > 0 &&
+    typeof a.createdAt === "number"
+  );
+}
+
 export type AccountList = { accounts: Account[]; unreadable: number };
 
 export async function listAccounts(): Promise<AccountList> {
@@ -37,7 +55,12 @@ export async function listAccounts(): Promise<AccountList> {
     const raw = await SecureStore.getItemAsync(accountKey(id));
     if (!raw) continue;
     try {
-      accounts.push(JSON.parse(raw) as Account);
+      const parsed: unknown = JSON.parse(raw);
+      if (isAccount(parsed)) {
+        accounts.push(parsed);
+      } else {
+        unreadable += 1;
+      }
     } catch {
       // Leave the corrupt entry untouched; surface the count to the UI.
       unreadable += 1;
@@ -48,7 +71,13 @@ export async function listAccounts(): Promise<AccountList> {
 
 export async function getAccount(id: string): Promise<Account | null> {
   const raw = await SecureStore.getItemAsync(accountKey(id));
-  return raw ? (JSON.parse(raw) as Account) : null;
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return isAccount(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function addAccount(

@@ -21,6 +21,12 @@ function splitCode(code: string): string {
   return `${code.slice(0, half)} ${code.slice(half)}`;
 }
 
+function unreadableMessage(count: number): string {
+  return count === 1
+    ? "1 account couldn't be read."
+    : `${count} accounts couldn't be read.`;
+}
+
 export default function AccountListScreen() {
   const colors = useColors();
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -67,11 +73,19 @@ export default function AccountListScreen() {
         options={{
           headerRight: () => (
             <View style={styles.headerButtons}>
-              <Link href="/add" style={{ color: colors.accent, fontSize: 24 }}>
-                +
+              <Link href="/add" asChild>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Add account"
+                  style={styles.headerButton}
+                >
+                  <Text style={{ color: colors.accent, fontSize: 24 }}>+</Text>
+                </Pressable>
               </Link>
-              <Link href="/settings" style={{ color: colors.accent, fontSize: 17 }}>
-                Settings
+              <Link href="/settings" asChild>
+                <Pressable accessibilityRole="button" style={styles.headerButton}>
+                  <Text style={{ color: colors.accent, fontSize: 17 }}>Settings</Text>
+                </Pressable>
               </Link>
             </View>
           ),
@@ -98,9 +112,15 @@ export default function AccountListScreen() {
         </View>
       ) : accounts.length === 0 ? (
         <View style={styles.center}>
-          <Text style={[styles.emptyText, { color: colors.muted }]}>
-            No accounts yet
-          </Text>
+          {unreadable > 0 ? (
+            <Text style={[styles.warning, { color: colors.danger }]}>
+              {unreadableMessage(unreadable)}
+            </Text>
+          ) : (
+            <Text style={[styles.emptyText, { color: colors.muted }]}>
+              No accounts yet
+            </Text>
+          )}
           <Link href="/add" asChild>
             <Pressable
               style={StyleSheet.flatten([
@@ -121,9 +141,7 @@ export default function AccountListScreen() {
           ListHeaderComponent={
             unreadable > 0 ? (
               <Text style={[styles.warning, { color: colors.danger }]}>
-                {unreadable === 1
-                  ? "1 account couldn't be read."
-                  : `${unreadable} accounts couldn't be read.`}
+                {unreadableMessage(unreadable)}
               </Text>
             ) : undefined
           }
@@ -176,7 +194,13 @@ export default function AccountListScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  headerButtons: { flexDirection: "row", alignItems: "center", gap: 16 },
+  headerButtons: { flexDirection: "row", alignItems: "center", gap: 8 },
+  headerButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   list: { padding: 16, gap: 12 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
   emptyText: { fontSize: 17 },
